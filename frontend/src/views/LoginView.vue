@@ -36,7 +36,7 @@ async function login() {
     if(data.user.isActive && data.user.registrationStatus === 'approved'){
       router.push('/topics')
     }else{
-      setStatus('Your account is not active. Please wait for approval.')
+      router.push('/waiting')
     }
   } catch (error) {
     setStatus(error.message, true)
