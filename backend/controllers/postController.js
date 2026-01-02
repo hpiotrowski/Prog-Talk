@@ -1,0 +1,154 @@
+const express = require('express');
+const router = express.Router();
+const Post = require('../schemas/Post');
+const Topic = require('../schemas/Topic');
+const requireAuth = require('../middleware/requireAuth');
+const checkTopicBlock = require('../middleware/checkTopicBlock');
+
+router.get('/topic/:id', async (req, res) => {
+    const { page = '1', limit = '20' } = req.query;
+    const order=req.query.sort
+    let createdAtSort=-1
+    if(order==='latest'){createdAtSort=-1}else if(order==='oldest'){createdAtSort=1}
+    const pageNum = Math.max(parseInt(page, 10) || 1, 1);
+    const limitNum = Math.min(Math.max(parseInt(limit, 10) || 20, 1), 100);
+
+    try {
+        const topic = await Topic.findById(req.params.id).select('_id');
+        if (!topic) {
+            return res.status(404).json({ message: 'Topic not found' });
+        }
+
+        const filter = { topicId: req.params.id, isDeleted: false };
+        const [items, total] = await Promise.all([
+            Post.find(filter)
+                .sort({ createdAt: createdAtSort })
+                .skip((pageNum - 1) * limitNum)
+                .limit(limitNum),
+            Post.countDocuments(filter),
+        ]);
+
+        res.json({ items, page: pageNum, limit: limitNum, total });
+    } catch (error) {
+        console.error('Błąd:', error);
+        res.status(500).json({ error: 'Server error' });
+    }
+});
+
+router.post('/topic/:id', requireAuth, checkTopicBlock, async (req, res) => {
+    const { title, content, code, tags, linkedPostIds } = req.body;
+    if (!title || !content) {
+        return res.status(400).json({ message: 'title i content są wymagane' });
+    }
+
+    try {
+        const topic = await Topic.findById(req.params.id).select('_id');
+        if (!topic) {
+            return res.status(404).json({ message: 'Topic not found' });
+        }
+
+        const post = new Post({
+            title,
+            content,
+            code: code || '',
+            topicId: req.params.id,
+            authorId: req.user.id,
+            tags: Array.isArray(tags) ? tags : [],
+            linkedPostIds: Array.isArray(linkedPostIds) ? linkedPostIds : [],
+        });
+
+        await post.save();
+        res.status(201).json(post);
+    } catch (error) {
+        console.error('Błąd:', error);
+        res.status(500).json({ error: 'Błąd tworzenia postu' });
+    }
+});
+
+router.get('/:id', async (req, res) => {
+    try {
+        const post = await Post.findById(req.params.id);
+        if (!post || post.isDeleted) {
+            return res.status(404).json({ message: 'Post not found' });
+        }
+        res.json(post);
+    } catch (error) {
+        console.error('Błąd:', error);
+        res.status(500).json({ error: 'Server error' });
+    }
+});
+
+router.patch('/:id', requireAuth, async (req, res) => {
+    try {
+        const post = await Post.findById(req.params.id);
+        if (!post || post.isDeleted) {
+            return res.status(404).json({ message: 'Post not found' });
+        }
+
+        if (post.authorId.toString() !== req.user.id) {
+            return res.status(403).json({ message: 'Forbidden' });
+        }
+
+        const { title, content, code, tags, linkedPostIds } = req.body;
+        if (title !== undefined) post.title = title;
+        if (content !== undefined) post.content = content;
+        if (code !== undefined) post.code = code;
+        if (Array.isArray(tags)) post.tags = tags;
+        if (Array.isArray(linkedPostIds)) post.linkedPostIds = linkedPostIds;
+        post.updatedAt = new Date();
+
+        await post.save();
+        res.json(post);
+    } catch (error) {
+        console.error('Błąd:', error);
+        res.status(500).json({ error: 'Błąd edycji postu' });
+    }
+});
+
+router.delete('/:id', requireAuth, async (req, res) => {
+    try {
+        const post = await Post.findById(req.params.id);
+        if (!post || post.isDeleted) {
+            return res.status(404).json({ message: 'Post not found' });
+        }
+
+        if (post.authorId.toString() !== req.user.id) {
+            return res.status(403).json({ message: 'Forbidden' });
+        }
+
+        post.isDeleted = true;
+        post.deletedAt = new Date();
+        post.deletedBy = req.user.id;
+        await post.save();
+
+        res.json({ message: 'Post deleted' });
+    } catch (error) {
+        console.error('Błąd:', error);
+        res.status(500).json({ error: 'Błąd usuwania postu' });
+    }
+});
+
+router.post('/:id/like', requireAuth, async (req, res) => {
+    try {
+        const post = await Post.findById(req.params.id);
+        if (!post || post.isDeleted) {
+            return res.status(404).json({ message: 'Post not found' });
+        }
+
+        const userId = req.user.id;
+        const alreadyLiked = post.likes.some((id) => id.toString() === userId);
+        if (alreadyLiked) {
+            post.likes = post.likes.filter((id) => id.toString() !== userId);
+        } else {
+            post.likes.push(userId);
+        }
+        await post.save();
+
+        res.json({ liked: !alreadyLiked });
+    } catch (error) {
+        console.error('Błąd:', error);
+        res.status(500).json({ error: 'Błąd likeowania postu' });
+    }
+});
+
+module.exports = router;

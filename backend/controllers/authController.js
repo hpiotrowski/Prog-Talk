@@ -1,0 +1,63 @@
+const express = require('express');
+const router = express.Router();
+const User = require('../schemas/User');
+const passport = require('passport');
+const LocalStrategy = require('passport-local').Strategy;
+const bcrypt = require('bcryptjs');
+
+// Rejestracja
+router.post('/register', async (req, res) => {
+    const { username, email, password } = req.body;
+    if (!username || !email || !password) {
+        return res.status(400).json({ message: 'username, email i password są wymagane' });
+    }
+    try {
+        const hash = await bcrypt.hash(password, 10);
+        const user = new User({ username, email, password: hash });
+        await user.save();
+        res.status(201).json({ id: user.id, username: user.username, email: user.email });
+    } catch (error) {
+        console.error('Register error:', error);
+        res.status(500).json({ message: 'Błąd rejestracji' });
+    }
+});
+
+
+passport.use(new LocalStrategy(async (username, password, done) => {
+    try {
+        const user = await User.findOne({ username });
+        if (!user) {
+            return done(null, false, { message: 'Nieprawidłowy login lub hasło' });
+        }
+        const isPasswordValid = await bcrypt.compare(password, user.password);
+        if (!isPasswordValid) {
+            return done(null, false, { message: 'Nieprawidłowy login lub hasło' });
+        }
+        return done(null, user);
+    } catch (error) {
+        return done(error);
+    }
+}));
+
+passport.serializeUser((user, cb) => {
+    process.nextTick(() => cb(null, { id: user.id, username: user.username }));
+});
+passport.deserializeUser((user, cb) => {
+    process.nextTick(() => cb(null, user));
+});
+
+
+router.post('/login',
+    passport.authenticate('local'),
+    (req, res) => res.json({ message: 'Zalogowano', user: req.user })
+);
+
+
+router.post('/logout', (req, res, next) => {
+    req.logout((err) => {
+        if (err) return next(err);
+        res.json({ message: 'Wylogowano' });
+    });
+});
+
+module.exports = router;
