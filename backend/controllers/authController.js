@@ -49,7 +49,18 @@ passport.deserializeUser((user, cb) => {
 
 router.post('/login',
     passport.authenticate('local'),
-    (req, res) => res.json({ message: 'Zalogowano', user: req.user })
+    (req, res) => {
+        const safeUser = {
+          id: req.user.id,
+          username: req.user.username,
+          email: req.user.email,
+          role: req.user.role,
+          registrationStatus: req.user.registrationStatus,
+          isActive: req.user.isActive,
+          isBanned: req.user.isBanned,
+        };
+        res.json({ message: 'Zalogowano', user: safeUser });
+      }
 );
 
 
