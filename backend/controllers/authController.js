@@ -71,4 +71,21 @@ router.post('/logout', (req, res, next) => {
     });
 });
 
+
+router.get('/me', (req, res) => {
+    if (!req.user) return res.json({ user: null })
+    res.json({
+      user: {
+        id: req.user.id,
+        username: req.user.username,
+        email: req.user.email,
+        role: req.user.role,
+        registrationStatus: req.user.registrationStatus,
+        isActive: req.user.isActive,
+        isBanned: req.user.isBanned,
+      }
+    })
+  })
+  
+
 module.exports = router;

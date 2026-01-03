@@ -8,11 +8,19 @@ const User = require('../schemas/User');
 const requireAuth = require('../middleware/requireAuth');
 const isAdmin = require('../middleware/isAdmin');
 const isMod = require('../middleware/isMod');
+const isApproved = require('../middleware/isApproved');
+
+async function isAdminUser(userId) {
+    const user = await User.findById(userId).select('role');
+    return !!(user && user.role === 'admin');
+}
 
 
-router.get("/all",async(req,res)=>{
+router.get("/all", requireAuth, isApproved, async(req,res)=>{
     try{
-        const topics=await Topic.find({})
+        const admin = await isAdminUser(req.user.id);
+        const filter = admin ? {} : { isHidden: false };
+        const topics = await Topic.find(filter);
         return res.send(topics)
 
 
@@ -26,11 +34,17 @@ router.get("/all",async(req,res)=>{
 
 
 //pobierz temat
-router.get('/:id', async (req, res) => {  
+router.get('/:id', requireAuth, isApproved, async (req, res) => {  
     try {
         const topic = await Topic.findById(req.params.id);  
         if (!topic) {
             return res.status(404).json({ message: 'Topic not found' });
+        }
+        if (topic.isHidden) {
+            const admin = await isAdminUser(req.user.id);
+            if (!admin) {
+                return res.status(403).json({ message: 'Topic is hidden' });
+            }
         }
         res.json(topic);
     } catch (error) {
@@ -39,7 +53,7 @@ router.get('/:id', async (req, res) => {
     }
 });
 //utwórz temat
-router.post('/:parentId/create', requireAuth, async (req, res) => {
+router.post('/:parentId/create', requireAuth, isApproved, async (req, res) => {
     try {
         if(!req.body.name || !req.body.description){
             return res.status(400).json({ error: 'name i description są wymagane' });
@@ -48,6 +62,14 @@ router.post('/:parentId/create', requireAuth, async (req, res) => {
         
         if (!parentTopic) {
             return res.status(404).json({ error: 'Temat nadrzędny nie istnieje' });
+        }
+
+        const canModerate = await Topic.exists({
+            _id: { $in: [parentTopic._id, ...parentTopic.ancestors] },
+            moderators: req.user.id,
+        });
+        if (!canModerate) {
+            return res.status(403).json({ error: 'You are not a moderator of the parent topic' });
         }
         
         const ancestors = [...parentTopic.ancestors, parentTopic._id];
@@ -78,7 +100,7 @@ router.post('/:parentId/create', requireAuth, async (req, res) => {
 });
 
 //utwórz temat główny
-router.post('/create', requireAuth, async (req, res) => {
+router.post('/create', requireAuth, isApproved, async (req, res) => {
     try {
         const topic = new Topic({
             creator: req.user.id,
@@ -100,7 +122,7 @@ router.post('/create', requireAuth, async (req, res) => {
     }
 });
 //polub temat
-router.post('/:id/like', requireAuth, async (req, res) => {
+router.post('/:id/like', requireAuth, isApproved, async (req, res) => {
     try {
         const topic = await Topic.findById(req.params.id);
         if (!topic) {
@@ -122,7 +144,7 @@ router.post('/:id/like', requireAuth, async (req, res) => {
 
 
 //edytuj metadane tematu
-router.patch('/:id', isMod, async (req, res) => {
+router.patch('/:id', isMod, isApproved, async (req, res) => {
     try {
         const topic = await Topic.findById(req.params.id);
         if (!topic) {
@@ -140,7 +162,7 @@ router.patch('/:id', isMod, async (req, res) => {
 });
 
 //lista moderatorów
-router.get('/:id/moderators', async (req, res) => {
+router.get('/:id/moderators', requireAuth, isApproved, async (req, res) => {
     try {
         const topic = await Topic.findById(req.params.id).populate('moderators', 'username email');
         if (!topic) {
@@ -154,7 +176,7 @@ router.get('/:id/moderators', async (req, res) => {
 });
 
 //promuj użytkownika jako moderator
-router.post('/:id/promote', isMod, async (req, res) => {
+router.post('/:id/promote', isMod, isApproved, async (req, res) => {
     try {
         const { userId } = req.body;
         if (!userId) {
@@ -193,7 +215,7 @@ router.post('/:id/promote', isMod, async (req, res) => {
 });
 
 //cofnij moderatora
-router.post('/:id/demote', isMod, async (req, res) => {
+router.post('/:id/demote', isMod, isApproved, async (req, res) => {
     try {
         const { userId } = req.body;
         if (!userId) {
@@ -221,7 +243,7 @@ router.post('/:id/demote', isMod, async (req, res) => {
 });
 
 //zablokuj użytkownika w temacie
-router.post('/:id/block', isMod, async (req, res) => {
+router.post('/:id/block', isMod, isApproved, async (req, res) => {
     try {
         const { userId, reason, allowedTopicIds } = req.body;
         if (!userId) {
@@ -258,7 +280,7 @@ router.post('/:id/block', isMod, async (req, res) => {
 });
 
 //odblokuj użytkownika w temacie
-router.post('/:id/unblock', isMod, async (req, res) => {
+router.post('/:id/unblock', isMod, isApproved, async (req, res) => {
     try {
         const { userId } = req.body;
         if (!userId) {
@@ -284,7 +306,7 @@ router.post('/:id/unblock', isMod, async (req, res) => {
 });
 
 //lista blokad w temacie
-router.get('/:id/blocks', isMod, async (req, res) => {
+router.get('/:id/blocks', isMod, isApproved, async (req, res) => {
     try {
         const blocks = await TopicBlock.find({ topicId: req.params.id, isActive: true });
         res.json({ blocks });
@@ -295,7 +317,7 @@ router.get('/:id/blocks', isMod, async (req, res) => {
 });
 
 //zamknij temat (admin)
-router.post('/:id/close', isAdmin, async (req, res) => {
+router.post('/:id/close', isAdmin, isApproved, async (req, res) => {
     try {
         const topic = await Topic.findById(req.params.id);
         if (!topic) return res.status(404).json({ message: 'Topic not found' });
@@ -311,7 +333,7 @@ router.post('/:id/close', isAdmin, async (req, res) => {
 });
 
 //otwórz temat (admin)
-router.post('/:id/open', isAdmin, async (req, res) => {
+router.post('/:id/open', isAdmin, isApproved, async (req, res) => {
     try {
         const topic = await Topic.findById(req.params.id);
         if (!topic) return res.status(404).json({ message: 'Topic not found' });
@@ -327,7 +349,7 @@ router.post('/:id/open', isAdmin, async (req, res) => {
 });
 
 //ukryj temat (admin)
-router.post('/:id/hide', isAdmin, async (req, res) => {
+router.post('/:id/hide', isAdmin, isApproved, async (req, res) => {
     try {
         const topic = await Topic.findById(req.params.id);
         if (!topic) return res.status(404).json({ message: 'Topic not found' });
@@ -343,7 +365,7 @@ router.post('/:id/hide', isAdmin, async (req, res) => {
 });
 
 //odkryj temat (admin)
-router.post('/:id/unhide', isAdmin, async (req, res) => {
+router.post('/:id/unhide', isAdmin, isApproved, async (req, res) => {
     try {
         const topic = await Topic.findById(req.params.id);
         if (!topic) return res.status(404).json({ message: 'Topic not found' });
@@ -359,7 +381,7 @@ router.post('/:id/unhide', isAdmin, async (req, res) => {
 });
 
 //ostatnia strona użytkownika w temacie
-router.get('/:id/state', requireAuth, async (req, res) => {
+router.get('/:id/state', requireAuth, isApproved, async (req, res) => {
     try {
         const state = await UserTopicState.findOne({
             userId: req.user.id,
@@ -375,7 +397,7 @@ router.get('/:id/state', requireAuth, async (req, res) => {
     }
 });
 
-router.post('/:id/state', requireAuth, async (req, res) => {
+router.post('/:id/state', requireAuth, isApproved, async (req, res) => {
     try {
         const { lastPage } = req.body;
         if (!lastPage || Number.isNaN(Number(lastPage))) {

@@ -4,6 +4,7 @@ const Tag = require('../schemas/Tag');
 const Topic = require('../schemas/Topic');
 const User = require('../schemas/User');
 const requireAuth = require('../middleware/requireAuth');
+const isApproved = require('../middleware/isApproved');
 
 async function canModerate(userId, topicId) {
     const topic = await Topic.findById(topicId).select('ancestors');
@@ -15,7 +16,7 @@ async function canModerate(userId, topicId) {
     return !!exists;
 }
 
-router.get('/', async (req, res) => {
+router.get('/', requireAuth, isApproved, async (req, res) => {
     try {
         const { topicId } = req.query;
         const filter = topicId ? { topicId } : {};
@@ -27,7 +28,7 @@ router.get('/', async (req, res) => {
     }
 });
 
-router.post('/', requireAuth, async (req, res) => {
+router.post('/', requireAuth, isApproved, async (req, res) => {
     try {
         const { name, description, topicId } = req.body;
         if (!name) {
@@ -60,7 +61,7 @@ router.post('/', requireAuth, async (req, res) => {
     }
 });
 
-router.patch('/:id', requireAuth, async (req, res) => {
+router.patch('/:id', requireAuth, isApproved, async (req, res) => {
     try {
         const tag = await Tag.findById(req.params.id);
         if (!tag) {
@@ -87,7 +88,7 @@ router.patch('/:id', requireAuth, async (req, res) => {
     }
 });
 
-router.delete('/:id', requireAuth, async (req, res) => {
+router.delete('/:id', requireAuth, isApproved, async (req, res) => {
     try {
         const tag = await Tag.findById(req.params.id);
         if (!tag) {

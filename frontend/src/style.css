@@ -206,6 +206,10 @@ textarea {
   gap: 12px;
 }
 
+.section {
+  margin-top: 16px;
+}
+
 @media (max-width: 720px) {
   .app-header {
     flex-direction: column;

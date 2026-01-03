@@ -2,10 +2,11 @@ const express = require('express');
 const router = express.Router();
 const User = require('../schemas/User');
 const isAdmin = require('../middleware/isAdmin');
+const isApproved = require('../middleware/isApproved');
 const Topic = require('../schemas/Topic');
 const Post = require('../schemas/Post');
 
-router.get('/registrations', isAdmin, async (req, res) => {
+router.get('/registrations', isAdmin, isApproved, async (req, res) => {
     try {
         const status = req.query.status || 'pending';
         const users = await User.find({ registrationStatus: status }).select('-password');
@@ -16,7 +17,7 @@ router.get('/registrations', isAdmin, async (req, res) => {
     }
 });
 
-router.post('/registrations/:id/approve', isAdmin, async (req, res) => {
+router.post('/registrations/:id/approve', isAdmin, isApproved, async (req, res) => {
     try {
         const user = await User.findById(req.params.id);
         if (!user) {
@@ -34,7 +35,7 @@ router.post('/registrations/:id/approve', isAdmin, async (req, res) => {
     }
 });
 
-router.post('/registrations/:id/reject', isAdmin, async (req, res) => {
+router.post('/registrations/:id/reject', isAdmin, isApproved, async (req, res) => {
     try {
         const user = await User.findById(req.params.id);
         if (!user) {
@@ -50,7 +51,7 @@ router.post('/registrations/:id/reject', isAdmin, async (req, res) => {
     }
 });
 
-router.post('/users/:id/ban', isAdmin, async (req, res) => {
+router.post('/users/:id/ban', isAdmin, isApproved, async (req, res) => {
     try {
         const { reason } = req.body;
         const user = await User.findById(req.params.id);
@@ -69,7 +70,7 @@ router.post('/users/:id/ban', isAdmin, async (req, res) => {
     }
 });
 
-router.post('/users/:id/unban', isAdmin, async (req, res) => {
+router.post('/users/:id/unban', isAdmin, isApproved, async (req, res) => {
     try {
         const user = await User.findById(req.params.id);
         if (!user) {
@@ -87,7 +88,7 @@ router.post('/users/:id/unban', isAdmin, async (req, res) => {
     }
 });
 
-router.get('/stats', isAdmin, async (req, res) => {
+router.get('/stats', isAdmin, isApproved, async (req, res) => {
     try {
         const [usersCount, topicsCount, postsCount] = await Promise.all([
             User.countDocuments(),
