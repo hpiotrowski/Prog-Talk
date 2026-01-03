@@ -13,7 +13,7 @@ router.get('/profile/:id', async (req, res) => {
         }
         res.json(user);
     } catch (error) {
-        console.error('Błąd:', error);
+        console.error('Error:', error);
         res.status(500).json({ error: 'Server error' });
     }
 });
@@ -36,7 +36,7 @@ router.patch('/profile/:id', requireAuth, async (req, res) => {
         await user.save();
         res.json({ message: 'Profile updated' });
     } catch (error) {
-        console.error('Błąd:', error);
+        console.error('Error:', error);
         res.status(500).json({ error: 'Server error' });
     }
 });
@@ -45,7 +45,7 @@ router.patch('/password', requireAuth, async (req, res) => {
     try {
         const { oldPassword, newPassword } = req.body;
         if (!oldPassword || !newPassword) {
-            return res.status(400).json({ message: 'oldPassword i newPassword są wymagane' });
+            return res.status(400).json({ message: 'oldPassword and newPassword are required' });
         }
 
         const user = await User.findById(req.user.id);
@@ -55,14 +55,14 @@ router.patch('/password', requireAuth, async (req, res) => {
 
         const ok = await bcrypt.compare(oldPassword, user.password);
         if (!ok) {
-            return res.status(400).json({ message: 'Nieprawidłowe hasło' });
+            return res.status(400).json({ message: 'Invalid password' });
         }
 
         user.password = await bcrypt.hash(newPassword, 10);
         await user.save();
         res.json({ message: 'Password updated' });
     } catch (error) {
-        console.error('Błąd:', error);
+        console.error('Error:', error);
         res.status(500).json({ error: 'Server error' });
     }
 });
@@ -74,7 +74,7 @@ router.post('/approve',isAdmin,async(req,res)=>{
         await user.save();
         res.json({ message: 'User approved' });
     } catch (error) {
-        console.error('Błąd:', error);
+        console.error('Error:', error);
         res.status(500).json({ error: 'Server error' });
     }
 });
@@ -86,7 +86,7 @@ router.post('/reject',isAdmin,async(req,res)=>{
         await user.save();
         res.json({ message: 'User rejected' });
     } catch (error) {
-        console.error('Błąd:', error);  
+        console.error('Error:', error);  
         res.status(500).json({ error: 'Server error' });
     }
 });
@@ -100,7 +100,7 @@ router.post('/ban',isAdmin,async(req,res)=>{
         await user.save();
         res.json({ message: 'User banned' });
     } catch (error) {
-        console.error('Błąd:', error);
+        console.error('Error:', error);
         res.status(500).json({ error: 'Server error' });
     }
 });
@@ -114,7 +114,7 @@ router.post('/unban',isAdmin,async(req,res)=>{
         await user.save();
         res.json({ message: 'User unbanned' });
     } catch (error) {
-        console.error('Błąd:', error);
+        console.error('Error:', error);
         res.status(500).json({ error: 'Server error' });
     }
 });

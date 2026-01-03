@@ -5,11 +5,11 @@ const passport = require('passport');
 const LocalStrategy = require('passport-local').Strategy;
 const bcrypt = require('bcryptjs');
 
-// Rejestracja
+// Registration
 router.post('/register', async (req, res) => {
     const { username, email, password } = req.body;
     if (!username || !email || !password) {
-        return res.status(400).json({ message: 'username, email i password są wymagane' });
+        return res.status(400).json({ message: 'username, email, and password are required' });
     }
     try {
         const hash = await bcrypt.hash(password, 10);
@@ -18,7 +18,7 @@ router.post('/register', async (req, res) => {
         res.status(201).json({ id: user.id, username: user.username, email: user.email });
     } catch (error) {
         console.error('Register error:', error);
-        res.status(500).json({ message: 'Błąd rejestracji' });
+        res.status(500).json({ message: 'Registration error' });
     }
 });
 
@@ -27,11 +27,14 @@ passport.use(new LocalStrategy(async (username, password, done) => {
     try {
         const user = await User.findOne({ username });
         if (!user) {
-            return done(null, false, { message: 'Nieprawidłowy login lub hasło' });
+            return done(null, false, { message: 'Invalid username or password' });
         }
         const isPasswordValid = await bcrypt.compare(password, user.password);
         if (!isPasswordValid) {
-            return done(null, false, { message: 'Nieprawidłowy login lub hasło' });
+            return done(null, false, { message: 'Invalid username or password' });
+        }
+        if (user.isBanned) {
+            return done(null, false, { message: 'User is banned' });
         }
         return done(null, user);
     } catch (error) {
@@ -59,7 +62,7 @@ router.post('/login',
           isActive: req.user.isActive,
           isBanned: req.user.isBanned,
         };
-        res.json({ message: 'Zalogowano', user: safeUser });
+        res.json({ message: 'Logged in', user: safeUser });
       }
 );
 
@@ -67,7 +70,7 @@ router.post('/login',
 router.post('/logout', (req, res, next) => {
     req.logout((err) => {
         if (err) return next(err);
-        res.json({ message: 'Wylogowano' });
+        res.json({ message: 'Logged out' });
     });
 });
 

@@ -43,7 +43,7 @@ router.get('/topic/:id', requireAuth, isApproved, async (req, res) => {
 
         res.json({ items, page: pageNum, limit: limitNum, total });
     } catch (error) {
-        console.error('Błąd:', error);
+        console.error('Error:', error);
         res.status(500).json({ error: 'Server error' });
     }
 });
@@ -51,7 +51,7 @@ router.get('/topic/:id', requireAuth, isApproved, async (req, res) => {
 router.post('/topic/:id', requireAuth, isApproved, checkTopicBlock, async (req, res) => {
     const { title, content, code, tags, linkedPostIds } = req.body;
     if (!title || !content) {
-        return res.status(400).json({ message: 'title i content są wymagane' });
+        return res.status(400).json({ message: 'title and content are required' });
     }
 
     try {
@@ -82,8 +82,8 @@ router.post('/topic/:id', requireAuth, isApproved, checkTopicBlock, async (req, 
         await post.save();
         res.status(201).json(post);
     } catch (error) {
-        console.error('Błąd:', error);
-        res.status(500).json({ error: 'Błąd tworzenia postu' });
+        console.error('Error:', error);
+        res.status(500).json({ error: 'Failed to create post' });
     }
 });
 
@@ -102,7 +102,7 @@ router.get('/:id', requireAuth, isApproved, async (req, res) => {
         }
         res.json(post);
     } catch (error) {
-        console.error('Błąd:', error);
+        console.error('Error:', error);
         res.status(500).json({ error: 'Server error' });
     }
 });
@@ -136,8 +136,8 @@ router.patch('/:id', requireAuth, isApproved, async (req, res) => {
         await post.save();
         res.json(post);
     } catch (error) {
-        console.error('Błąd:', error);
-        res.status(500).json({ error: 'Błąd edycji postu' });
+        console.error('Error:', error);
+        res.status(500).json({ error: 'Failed to update post' });
     }
 });
 
@@ -166,8 +166,8 @@ router.delete('/:id', requireAuth, isApproved, async (req, res) => {
 
         res.json({ message: 'Post deleted' });
     } catch (error) {
-        console.error('Błąd:', error);
-        res.status(500).json({ error: 'Błąd usuwania postu' });
+        console.error('Error:', error);
+        res.status(500).json({ error: 'Failed to delete post' });
     }
 });
 
@@ -196,8 +196,8 @@ router.post('/:id/like', requireAuth, isApproved, async (req, res) => {
 
         res.json({ liked: !alreadyLiked });
     } catch (error) {
-        console.error('Błąd:', error);
-        res.status(500).json({ error: 'Błąd likeowania postu' });
+        console.error('Error:', error);
+        res.status(500).json({ error: 'Failed to like post' });
     }
 });
 

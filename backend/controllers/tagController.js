@@ -23,7 +23,7 @@ router.get('/', requireAuth, isApproved, async (req, res) => {
         const tags = await Tag.find(filter).sort({ name: 1 });
         res.json({ tags });
     } catch (error) {
-        console.error('Błąd:', error);
+        console.error('Error:', error);
         res.status(500).json({ error: 'Server error' });
     }
 });
@@ -56,7 +56,7 @@ router.post('/', requireAuth, isApproved, async (req, res) => {
         await tag.save();
         res.status(201).json(tag);
     } catch (error) {
-        console.error('Błąd:', error);
+        console.error('Error:', error);
         res.status(500).json({ error: 'Server error' });
     }
 });
@@ -83,7 +83,7 @@ router.patch('/:id', requireAuth, isApproved, async (req, res) => {
         await tag.save();
         res.json(tag);
     } catch (error) {
-        console.error('Błąd:', error);
+        console.error('Error:', error);
         res.status(500).json({ error: 'Server error' });
     }
 });
@@ -103,7 +103,7 @@ router.delete('/:id', requireAuth, isApproved, async (req, res) => {
         await tag.deleteOne();
         res.json({ message: 'Tag deleted' });
     } catch (error) {
-        console.error('Błąd:', error);
+        console.error('Error:', error);
         res.status(500).json({ error: 'Server error' });
     }
 });

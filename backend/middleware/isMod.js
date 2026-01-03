@@ -18,7 +18,7 @@ async function isMod(req, res, next) {
         }
         next();
     } catch (error) {
-        console.error('Błąd:', error);
+        console.error('Error:', error);
         res.status(500).json({ error: 'Server error' });
     }
 }

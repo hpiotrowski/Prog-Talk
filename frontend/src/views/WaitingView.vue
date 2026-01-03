@@ -1,10 +1,10 @@
 <template>
     <div class="panel">
-      <h1>Poczekaj na akceptację</h1>
+      <h1>Awaiting approval</h1>
       <p class="muted">
-        Twoje konto czeka na zatwierdzenie przez administratora.
+        Your account is waiting for administrator approval.
       </p>
-      <RouterLink class="btn ghost" to="/login">Powrót do logowania</RouterLink>
+      <RouterLink class="btn ghost" to="/login">Back to login</RouterLink>
     </div>
   </template>
   

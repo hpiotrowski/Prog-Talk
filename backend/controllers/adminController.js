@@ -12,7 +12,7 @@ router.get('/registrations', isAdmin, isApproved, async (req, res) => {
         const users = await User.find({ registrationStatus: status }).select('-password');
         res.json({ users });
     } catch (error) {
-        console.error('Błąd:', error);
+        console.error('Error:', error);
         res.status(500).json({ error: 'Server error' });
     }
 });
@@ -30,7 +30,7 @@ router.post('/registrations/:id/approve', isAdmin, isApproved, async (req, res) 
         await user.save();
         res.json({ message: 'User approved' });
     } catch (error) {
-        console.error('Błąd:', error);
+        console.error('Error:', error);
         res.status(500).json({ error: 'Server error' });
     }
 });
@@ -46,7 +46,7 @@ router.post('/registrations/:id/reject', isAdmin, isApproved, async (req, res) =
         await user.save();
         res.json({ message: 'User rejected' });
     } catch (error) {
-        console.error('Błąd:', error);
+        console.error('Error:', error);
         res.status(500).json({ error: 'Server error' });
     }
 });
@@ -65,7 +65,7 @@ router.post('/users/:id/ban', isAdmin, isApproved, async (req, res) => {
         await user.save();
         res.json({ message: 'User banned' });
     } catch (error) {
-        console.error('Błąd:', error);
+        console.error('Error:', error);
         res.status(500).json({ error: 'Server error' });
     }
 });
@@ -83,7 +83,7 @@ router.post('/users/:id/unban', isAdmin, isApproved, async (req, res) => {
         await user.save();
         res.json({ message: 'User unbanned' });
     } catch (error) {
-        console.error('Błąd:', error);
+        console.error('Error:', error);
         res.status(500).json({ error: 'Server error' });
     }
 });
@@ -114,7 +114,7 @@ router.get('/stats', isAdmin, isApproved, async (req, res) => {
             topTopics,
         });
     } catch (error) {
-        console.error('Błąd:', error);
+        console.error('Error:', error);
         res.status(500).json({ error: 'Server error' });
     }
 });
