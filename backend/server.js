@@ -6,7 +6,7 @@ const cors = require('cors');
 const passport = require('passport');
 const session = require('express-session');
 const MongoStore = require('connect-mongo');
-
+const http=require("http")
 const app = express();
 const port = process.env.PORT || 3000;
 const mongoURI = process.env.MONGODB_URI;
@@ -17,6 +17,20 @@ const users = require('./controllers/userController');
 const posts = require('./controllers/postController');
 const admin = require('./controllers/adminController');
 const tags = require('./controllers/tagController');
+const { Server } = require("socket.io");
+
+const server = http.createServer(app);
+
+
+const io = new Server(server, {
+  cors: { origin: true, credentials: true },
+});
+app.set('io',io)
+
+io.on("connection",(socket)=>{
+  socket.on('join-admin',()=>socket.join('admins'))
+})
+
 
 
 
@@ -74,6 +88,6 @@ app.use('/auth', auth);
 app.use('/posts', posts);
 app.use('/admin', admin);
 app.use('/tags', tags);
-app.listen(port, () => {
+server.listen(port, () => {
   console.log(`Server is running on port ${port}`);
 });

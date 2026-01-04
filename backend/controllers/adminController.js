@@ -28,6 +28,11 @@ router.post('/registrations/:id/approve', isAdmin, isApproved, async (req, res) 
         user.approvedAt = new Date();
         user.approvedBy = req.user.id;
         await user.save();
+        const io=req.app.get('io')
+        if(io){
+            io.to('admins').emit('admin:registration-approved')
+               
+        }
         res.json({ message: 'User approved' });
     } catch (error) {
         console.error('Error:', error);

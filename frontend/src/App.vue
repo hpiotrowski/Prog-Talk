@@ -1,8 +1,20 @@
 <script setup>
-import { computed } from 'vue'
+import { computed,watch,onBeforeMount ,watchEffect} from 'vue'
 import { state } from './state'
+import { socket } from './socket'
 
 const isAdmin = computed(() => state.user && state.user.role === 'admin')
+
+watchEffect(()=>{
+  if(isAdmin.value){
+    if(!socket.connected)socket.connect()
+    socket.emit('join-admin')
+  }
+  else if(socket.connected){
+    socket.disconnect()
+  }
+})
+
 </script>
 
 <template>

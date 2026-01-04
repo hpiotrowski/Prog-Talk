@@ -5,6 +5,8 @@ const passport = require('passport');
 const LocalStrategy = require('passport-local').Strategy;
 const bcrypt = require('bcryptjs');
 
+
+
 // Registration
 router.post('/register', async (req, res) => {
     const { username, email, password } = req.body;
@@ -15,6 +17,12 @@ router.post('/register', async (req, res) => {
         const hash = await bcrypt.hash(password, 10);
         const user = new User({ username, email, password: hash });
         await user.save();
+        const io=req.app.get('io')
+        if(io){
+            io.to('admins').emit('admin:registration')
+            
+            
+        }
         res.status(201).json({ id: user.id, username: user.username, email: user.email });
     } catch (error) {
         console.error('Register error:', error);
