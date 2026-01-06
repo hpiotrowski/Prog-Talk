@@ -6,9 +6,14 @@ import { state } from '../state'
 
 const router = useRouter()
 
-const username = ref('')
-const password = ref('')
-const email = ref('')
+
+
+const loginEmail=ref("")
+const loginPassword=ref('')
+const registerEmail=ref('')
+const registerUsername=ref('')
+const registerPassword=ref("")
+const registerConfirm=ref("")
 
 const status = ref('Not logged in.')
 const statusError = ref(false)
@@ -25,8 +30,8 @@ async function login() {
     const data = await api('/auth/login', {
       method: 'POST',
       body: JSON.stringify({
-        username: username.value,
-        password: password.value,
+        email: loginEmail.value,
+        password: loginPassword.value,
       }),
     })
     state.user = data.user
@@ -51,9 +56,10 @@ async function register() {
     await api('/auth/register', {
       method: 'POST',
       body: JSON.stringify({
-        username: username.value,
-        email: email.value,
-        password: password.value,
+        username: registerUsername.value,
+        email: registerEmail.value,
+        password: registerPassword.value,
+        confirmPassword:registerConfirm.value
       }),
     })
     setStatus('Registered. You can log in now.')
@@ -82,13 +88,14 @@ async function logout() {
 
     <form class="stack" @submit.prevent="login">
       <label class="label">
-        Username
-        <input v-model="username" autocomplete="username" required />
+        Email
+        <input v-model="loginEmail" type="email" autocomplete="username" required />
+
       </label>
 
       <label class="label">
         Password
-        <input v-model="password" type="password" autocomplete="current-password" required />
+        <input v-model="loginPassword" type="password" autocomplete="current-password" required />
       </label>
 
       <button class="btn" type="submit" :disabled="loading">Log in</button>
@@ -101,15 +108,19 @@ async function logout() {
     <form class="stack" @submit.prevent="register">
       <label class="label">
         Email
-        <input v-model="email" type="email" autocomplete="email" required />
+        <input v-model="registerEmail" type="email" autocomplete="email" required />
       </label>
       <label class="label">
         Username
-        <input v-model="username" required />
+        <input v-model="registerUsername" required />
       </label>
       <label class="label">
         Password
-        <input v-model="password" type="password" required />
+        <input v-model="registerPassword" type="password" required />
+      </label>
+      <label class="label">
+        Confirm Password
+        <input v-model="registerConfirm" type="password" required />
       </label>
       <button class="btn" type="submit" :disabled="loading">Register</button>
     </form>

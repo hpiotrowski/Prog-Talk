@@ -9,19 +9,34 @@ const bcrypt = require('bcryptjs');
 
 // Registration
 router.post('/register', async (req, res) => {
-    const { username, email, password } = req.body;
-    if (!username || !email || !password) {
+    const { username, email, password,confirmPassword} = req.body;
+    const normalizedEmail=String(email || '').toLowerCase().trim();
+    
+    const emailRegex=/^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$/;
+    if (!username || !normalizedEmail || !password || !confirmPassword) {
         return res.status(400).json({ message: 'username, email, and password are required' });
     }
+    
+    if (!emailRegex.test(normalizedEmail)) {
+        return res.status(400).json({ message: 'Invalid email format' });
+      }
+    if(password!==confirmPassword)return res.status(400).json({message:"passwords dont match"})
+    
+        
+    
+
+
+
     try {
+        const userCheck = await User.findOne({ email:normalizedEmail});
+        if(userCheck)return res.status(409).json({message:"email already registered"})
         const hash = await bcrypt.hash(password, 10);
-        const user = new User({ username, email, password: hash });
+        
+        const user = new User({ username, email:normalizedEmail, password: hash });
         await user.save();
         const io=req.app.get('io')
         if(io){
             io.to('admins').emit('admin:registration')
-            
-            
         }
         res.status(201).json({ id: user.id, username: user.username, email: user.email });
     } catch (error) {
@@ -31,15 +46,20 @@ router.post('/register', async (req, res) => {
 });
 
 
-passport.use(new LocalStrategy(async (username, password, done) => {
+passport.use(new LocalStrategy({ usernameField: 'email' },async (email, password, done) => {
+
+
     try {
-        const user = await User.findOne({ username });
+
+     const normalizedEmail = String(email || '').toLowerCase().trim()
+   
+        const user = await User.findOne({ email:normalizedEmail});
         if (!user) {
-            return done(null, false, { message: 'Invalid username or password' });
+            return done(null, false, { message: 'Invalid email or password' });
         }
         const isPasswordValid = await bcrypt.compare(password, user.password);
         if (!isPasswordValid) {
-            return done(null, false, { message: 'Invalid username or password' });
+            return done(null, false, { message: 'Invalid email or password' });
         }
         if (user.isBanned) {
             return done(null, false, { message: 'User is banned' });

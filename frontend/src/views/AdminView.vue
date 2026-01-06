@@ -1,11 +1,14 @@
 <script setup>
-import { onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { api } from '../api'
+import {socket} from '../socket'
 
 const pendingUsers = ref([])
 const stats = ref(null)
 const error = ref('')
 const loading = ref(false)
+
+
 
 async function loadPending() {
   const data = await api('/admin/registrations?status=pending')
@@ -38,7 +41,16 @@ async function refresh() {
   }
 }
 
-onMounted(refresh)
+onMounted(()=>{
+  refresh();
+  socket.on('admin:registration',refresh)
+  socket.on('admin:registration-approved',refresh)
+})
+onBeforeUnmount(()=>{
+  socket.off('admin:registration',refresh)
+  socket.off('admin:registration-approved',refresh)
+
+})
 </script>
 
 <template>
