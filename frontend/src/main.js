@@ -2,12 +2,15 @@ import { createApp } from 'vue'
 import './style.css'
 import App from './App.vue'
 import router from './router'
-import { api } from './api'
 import { state } from './state'
+import axios from 'axios'
+
+axios.defaults.withCredentials = true
+
 
 async function initUser() {
   try {
-    const data = await api('/auth/me')
+    const { data } = await axios.get('/auth/me')
     state.user = data.user
   } finally {
     state.ready = true

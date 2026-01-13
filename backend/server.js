@@ -31,13 +31,6 @@ io.on("connection",(socket)=>{
   socket.on('join-admin',()=>socket.join('admins'))
 })
 
-
-
-
-
-
-
-
 if (!mongoURI) {
   console.error('Missing MONGODB_URI in environment');
   process.exit(1);

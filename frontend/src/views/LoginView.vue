@@ -1,7 +1,7 @@
 <script setup>
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { api } from '../api'
+import axios from 'axios'
 import { state } from '../state'
 
 const router = useRouter()
@@ -27,12 +27,9 @@ function setStatus(message, isError = false) {
 async function login() {
   loading.value = true
   try {
-    const data = await api('/auth/login', {
-      method: 'POST',
-      body: JSON.stringify({
-        email: loginEmail.value,
-        password: loginPassword.value,
-      }),
+    const { data } = await axios.post('/auth/login', {
+      email: loginEmail.value,
+      password: loginPassword.value,
     })
     state.user = data.user
     setStatus(`Logged in as ${data.user.username}.`)
@@ -44,7 +41,8 @@ async function login() {
       router.push('/waiting')
     }
   } catch (error) {
-    setStatus(error.message, true)
+    const message = error.response?.data?.message || error.response?.data?.error || error.message
+    setStatus(message, true)
   } finally {
     loading.value = false
   }
@@ -53,18 +51,16 @@ async function login() {
 async function register() {
   loading.value = true
   try {
-    await api('/auth/register', {
-      method: 'POST',
-      body: JSON.stringify({
-        username: registerUsername.value,
-        email: registerEmail.value,
-        password: registerPassword.value,
-        confirmPassword:registerConfirm.value
-      }),
+    await axios.post('/auth/register', {
+      username: registerUsername.value,
+      email: registerEmail.value,
+      password: registerPassword.value,
+      confirmPassword: registerConfirm.value,
     })
     setStatus('Registered. You can log in now.')
   } catch (error) {
-    setStatus(error.message, true)
+    const message = error.response?.data?.message || error.response?.data?.error || error.message
+    setStatus(message, true)
   } finally {
     loading.value = false
   }
@@ -72,11 +68,12 @@ async function register() {
 
 async function logout() {
   try {
-    await api('/auth/logout', { method: 'POST' })
+    await axios.post('/auth/logout')
     state.user = null
     setStatus('Logged out.')
   } catch (error) {
-    setStatus(error.message, true)
+    const message = error.response?.data?.message || error.response?.data?.error || error.message
+    setStatus(message, true)
   }
 }
 </script>
@@ -84,7 +81,6 @@ async function logout() {
 <template>
   <div class="panel">
     <h1>Login</h1>
-    <p class="muted">Session login for ProgTalk.</p>
 
     <form class="stack" @submit.prevent="login">
       <label class="label">

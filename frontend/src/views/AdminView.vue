@@ -1,7 +1,7 @@
 <script setup>
 import { onBeforeUnmount, onMounted, ref } from 'vue'
-import { api } from '../api'
-import {socket} from '../socket'
+import axios from 'axios'
+import { socket } from '../socket'
 
 const pendingUsers = ref([])
 const stats = ref(null)
@@ -11,21 +11,24 @@ const loading = ref(false)
 
 
 async function loadPending() {
-  const data = await api('/admin/registrations?status=pending')
+  const { data } = await axios.get('/admin/registrations', {
+    params: { status: 'pending' },
+  })
   pendingUsers.value = Array.isArray(data.users) ? data.users : []
 }
 
 async function loadStats() {
-  stats.value = await api('/admin/stats')
+  const { data } = await axios.get('/admin/stats')
+  stats.value = data
 }
 
 async function approve(id) {
-  await api(`/admin/registrations/${id}/approve`, { method: 'POST' })
+  await axios.post(`/admin/registrations/${id}/approve`)
   await loadPending()
 }
 
 async function reject(id) {
-  await api(`/admin/registrations/${id}/reject`, { method: 'POST' })
+  await axios.post(`/admin/registrations/${id}/reject`)
   await loadPending()
 }
 
@@ -35,7 +38,7 @@ async function refresh() {
   try {
     await Promise.all([loadPending(), loadStats()])
   } catch (err) {
-    error.value = err.message
+    error.value = err.response?.data?.message || err.response?.data?.error || err.message
   } finally {
     loading.value = false
   }
@@ -58,7 +61,7 @@ onBeforeUnmount(()=>{
     <div class="topic-header">
       <div>
         <h1>Admin panel</h1>
-        <p class="muted">Review registrations and see basic stats.</p>
+        
       </div>
       <button class="btn ghost" type="button" @click="refresh">Refresh</button>
     </div>

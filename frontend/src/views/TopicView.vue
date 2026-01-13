@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { api } from '../api'
+import axios from 'axios'
 
 const route = useRoute()
 const router = useRouter()
@@ -19,9 +19,10 @@ const topicId = computed(() => route.params.id)
 
 async function loadTopic() {
   try {
-    topic.value = await api(`/topics/${topicId.value}`)
+    const { data } = await axios.get(`/topics/${topicId.value}`)
+    topic.value = data
   } catch (err) {
-    error.value = err.message
+    error.value = err.response?.data?.message || err.response?.data?.error || err.message
   }
 }
 
@@ -29,10 +30,12 @@ async function loadPosts() {
   loading.value = true
   error.value = ''
   try {
-    const data = await api(`/posts/topic/${topicId.value}?sort=${sort.value}`)
+    const { data } = await axios.get(`/posts/topic/${topicId.value}`, {
+      params: { sort: sort.value },
+    })
     posts.value = data.items || []
   } catch (err) {
-    error.value = err.message
+    error.value = err.response?.data?.message || err.response?.data?.error || err.message
   } finally {
     loading.value = false
   }
@@ -44,18 +47,15 @@ async function createPost() {
     return
   }
   try {
-    await api(`/posts/topic/${topicId.value}`, {
-      method: 'POST',
-      body: JSON.stringify({
-        title: title.value,
-        content: content.value,
-      }),
+    await axios.post(`/posts/topic/${topicId.value}`, {
+      title: title.value,
+      content: content.value,
     })
     title.value = ''
     content.value = ''
     await loadPosts()
   } catch (err) {
-    error.value = err.message
+    error.value = err.response?.data?.message || err.response?.data?.error || err.message
   }
 }
 

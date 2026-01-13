@@ -17,10 +17,7 @@ body {
   margin: 0;
   font-family: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Palatino, serif;
   color: var(--ink);
-  background:
-    radial-gradient(900px 520px at 10% -10%, rgba(200, 77, 43, 0.18), transparent 60%),
-    radial-gradient(760px 420px at 100% 0%, rgba(27, 127, 122, 0.18), transparent 55%),
-    linear-gradient(180deg, var(--bg), var(--bg-accent));
+  background: var(--bg);
   min-height: 100vh;
 }
 
