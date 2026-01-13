@@ -14,6 +14,8 @@ const routes = [
   { path: '/topics/:id', component: TopicView, meta: { requiresApproved: true } },
   { path: '/admin', component: AdminView, meta: { requiresApproved: true, requiresAdmin: true } },
   { path: '/waiting', component: WaitingView },
+  { path: '/settings', component: SettingsView, meta: { requiresAuth: true } },
+
 ]
 
 const router = createRouter({
@@ -46,6 +48,10 @@ router.beforeEach(async (to) => {
     if (!state.user) return '/login'
     if (state.user.role !== 'admin') return '/topics'
   }
+  if (to.meta.requiresAuth) {
+    if (!state.user) return '/login'
+  }
+  
 
   return true
 })

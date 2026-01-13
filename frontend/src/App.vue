@@ -4,6 +4,8 @@ import { state } from './state'
 import { socket } from './socket'
 
 const isAdmin = computed(() => state.user && state.user.role === 'admin')
+const isLoggedIn = computed(() => !!state.user)
+
 
 watchEffect(()=>{
   if(isAdmin.value){
@@ -25,6 +27,8 @@ watchEffect(()=>{
         <RouterLink to="/login">Login</RouterLink>
         <RouterLink to="/topics">Topics</RouterLink>
         <RouterLink v-if="isAdmin" to="/admin">Admin</RouterLink>
+        <RouterLink v-if="isLoggedIn" to="/settings">Settings</RouterLink>
+
       </nav>
     </header>
 
