@@ -5,6 +5,10 @@ import axios from 'axios'
 const topics = ref([])
 const loading = ref(false)
 const error = ref('')
+const topicName=ref("")
+const topicDescription=ref("")
+const modalActive=ref(false)
+
 
 async function loadTopics() {
   loading.value = true
@@ -18,6 +22,24 @@ async function loadTopics() {
     loading.value = false
   }
 }
+
+async function addTopic(){
+  try{
+  await axios.post('/topics/create',{name:topicName.value,description:topicDescription.value})
+  await loadTopics()
+  topicName.value="";
+  topicDescription.value="";
+  
+
+}catch(err){
+  error.value = err.response?.data?.message || err.response?.data?.error || err.message
+}finally{
+  modalActive.value = false
+
+}
+}
+
+
 
 onMounted(loadTopics)
 </script>
@@ -35,5 +57,14 @@ onMounted(loadTopics)
         {{ topic.name }}
       </RouterLink>
     </div>
+    <button @click="modalActive=!modalActive">Add Topic</button>
+      <form v-if="modalActive"  @submit.prevent="addTopic">
+        <label>Topic name</label>
+        <input type="text" v-model="topicName" name="topicName"/>
+        <label>Topic Description</label>
+        <input type="text" v-model="topicDescription" name="topicDescription"/>
+        <div v-if="error" class="status error">{{ error }}</div>
+        <button type="submit">Submit</button>
+      </form>
   </div>
 </template>

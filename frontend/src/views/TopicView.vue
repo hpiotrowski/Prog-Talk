@@ -15,12 +15,35 @@ const sort = ref('latest')
 const title = ref('')
 const content = ref('')
 
+const subtopicName=ref("")
+const subtopicDescription=ref("")
+const subtopicModal=ref(false)
+
+const canModerate=ref(false)
+
+const editName=ref("")
+const editDescription=ref("")
+const editMode= ref(false)
+
+
 const topicId = computed(() => route.params.id)
+
+async function loadCanModerate() {
+  try {
+    const { data } = await axios.get(`/topics/${topicId.value}/can-moderate`)
+    canModerate.value = !!data.canModerate
+  } catch {
+    canModerate.value = false
+  }
+}
+
 
 async function loadTopic() {
   try {
     const { data } = await axios.get(`/topics/${topicId.value}`)
     topic.value = data
+    editName.value=data.name
+    editDescription.value=data.description
   } catch (err) {
     error.value = err.response?.data?.message || err.response?.data?.error || err.message
   }
@@ -59,6 +82,38 @@ async function createPost() {
   }
 }
 
+async function createSubtopic(){
+  try{
+    await axios.post(`/topics/${topicId.value}/create`,{name:subtopicName.value,description:subtopicDescription.value})
+    subtopicName.value="";
+    subtopicDescription.value=""
+    await loadTopic()
+  }catch(err){
+    error.value = err.response?.data?.message || err.response?.data?.error || err.message
+
+  }finally{
+    subtopicModal.value=false
+  }
+
+}
+
+async function updateTopic() {
+  error.value = ''
+  try {
+    await axios.patch(`/topics/${topicId.value}`, {
+      name: editName.value,
+      description: editDescription.value,
+    })
+    await loadTopic()
+    editMode.value = false
+  } catch (err) {
+    error.value = err.response?.data?.message || err.response?.data?.error || err.message
+  }
+}
+
+
+
+
 watch(topicId, async (id) => {
   if (!id) {
     router.push('/topics')
@@ -66,6 +121,8 @@ watch(topicId, async (id) => {
   }
   await loadTopic()
   await loadPosts()
+  await loadCanModerate()
+
 }, { immediate: true })
 
 watch(sort, loadPosts)
@@ -78,6 +135,26 @@ watch(sort, loadPosts)
         <h1>{{ topic?.name || 'Topic' }}</h1>
         <p class="muted">{{ topic?.description || 'No description.' }}</p>
       </div>
+      <div class="divider"></div>
+
+<div v-if="canModerate">
+<button  class="btn ghost" type="button" @click="editMode = !editMode">
+  Edit topic
+</button>
+
+<form v-if="editMode" class="stack" @submit.prevent="updateTopic">
+  <label class="label">
+    Name
+    <input v-model="editName" required />
+  </label>
+  <label class="label">
+    Description
+    <textarea v-model="editDescription" required></textarea>
+  </label>
+  <button class="btn" type="submit">Save changes</button>
+</form>
+</div>
+
       <RouterLink class="btn ghost" to="/topics">Back</RouterLink>
     </div>
 
@@ -115,5 +192,23 @@ watch(sort, loadPosts)
       </label>
       <button class="btn" type="submit">Publish</button>
     </form>
+    <div class="divider"></div>
+    <div v-if="canModerate">
+   <h2>New subtopic</h2>
+  <button type="button" @click="subtopicModal=!subtopicModal">+</button> 
+<form v-if="subtopicModal" class="stack" @submit.prevent="createSubtopic">
+  <label class="label">
+    Name
+    <input v-model="subtopicName" required />
+  </label>
+  <label class="label">
+    Description
+    <textarea v-model="subtopicDescription" required></textarea>
+  </label>
+  <button class="btn" type="submit" >Create subtopic</button>
+</form>
+</div>
+
+
   </div>
 </template>

@@ -472,4 +472,22 @@ router.delete('/:id',isAdmin,async(req,res)=>{
     }
 })
 
+router.get('/:id/can-moderate', requireAuth, isApproved, async (req, res) => {
+    try {
+      const topic = await Topic.findById(req.params.id).select('ancestors');
+      if (!topic) return res.status(404).json({ message: 'Topic not found' });
+  
+      const canModerate = await Topic.exists({
+        _id: { $in: [topic._id, ...topic.ancestors] },
+        moderators: req.user.id,
+      });
+  
+      res.json({ canModerate: !!canModerate });//zmiana na bool z obiektu mongo
+    } catch (err) {
+      console.error('Error:', err);
+      res.status(500).json({ error: 'Server error' });
+    }
+  });
+  
+
 module.exports = router;
