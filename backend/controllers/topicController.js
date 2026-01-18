@@ -195,11 +195,18 @@ router.get('/:id/moderators', requireAuth, isApproved, async (req, res) => {
 // Promote user to moderator
 router.post('/:id/promote', isMod, isApproved, async (req, res) => {
     try {
-        const { userId } = req.body;
-        if (!userId) {
-            return res.status(400).json({ message: 'userId is required' });
+        const { userId, email } = req.body;
+        if (!userId && !email) {
+            return res.status(400).json({ message: 'email or userId is required' });
         }
-        const user = await User.findById(userId).select('_id');
+
+        let user = null;
+        if (userId) {
+            user = await User.findById(userId).select('_id');
+        } else if (email) {
+            const normalizedEmail = String(email).toLowerCase().trim();
+            user = await User.findOne({ email: normalizedEmail }).select('_id');
+        }
         if (!user) {
             return res.status(404).json({ message: 'User not found' });
         }
@@ -210,16 +217,16 @@ router.post('/:id/promote', isMod, isApproved, async (req, res) => {
         }
         if (!(await ensureTopicVisible(topic, req.user.id, res))) return;
 
-        if (!topic.moderators.find((id) => id.toString() === userId)) {
-            topic.moderators.push(userId);
+        if (!topic.moderators.find((id) => id.toString() === user._id.toString())) {
+            topic.moderators.push(user._id);
             await topic.save();
         }
 
-        const exists = await TopicModerator.findOne({ topicId: topic._id, userId });
+        const exists = await TopicModerator.findOne({ topicId: topic._id, userId: user._id });
         if (!exists) {
             await TopicModerator.create({
                 topicId: topic._id,
-                userId,
+                userId: user._id,
                 promotedBy: req.user.id,
                 isMain: false,
             });

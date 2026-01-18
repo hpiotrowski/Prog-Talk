@@ -24,6 +24,12 @@ const canModerate=ref(false)
 const editName=ref("")
 const editDescription=ref("")
 const editMode= ref(false)
+const modView=ref(false)
+
+const moderators=ref([])
+const promoteEmail=ref("")
+
+
 
 
 const topicId = computed(() => route.params.id)
@@ -34,6 +40,33 @@ async function loadCanModerate() {
     canModerate.value = !!data.canModerate
   } catch {
     canModerate.value = false
+  }
+}
+async function loadMods(){
+  try{
+    const {data}=await axios.get(`/topics/${topicId.value}/moderators`)
+    moderators.value=Array.isArray(data.moderators) ? data.moderators : []
+  }catch (err) {
+    error.value = err.response?.data?.message || err.response?.data?.error || err.message
+  }
+}
+
+async function promoteMod(){
+  try{
+    await axios.post(`/topics/${topicId.value}/promote`,{email:promoteEmail.value})
+    promoteEmail.value=""
+    await loadMods()
+  }catch (err) {
+    error.value = err.response?.data?.message || err.response?.data?.error || err.message
+  }
+}
+async function demoteMod(userId){
+  try{
+    await axios.post(`/topics/${topicId.value}/demote`,{userId:userId})
+    await loadMods()
+    
+  }catch (err) {
+    error.value = err.response?.data?.message || err.response?.data?.error || err.message
   }
 }
 
@@ -82,6 +115,7 @@ async function createPost() {
   }
 }
 
+
 async function createSubtopic(){
   try{
     await axios.post(`/topics/${topicId.value}/create`,{name:subtopicName.value,description:subtopicDescription.value})
@@ -108,6 +142,13 @@ async function updateTopic() {
     editMode.value = false
   } catch (err) {
     error.value = err.response?.data?.message || err.response?.data?.error || err.message
+  }
+}
+
+async function toggleModView(){
+  modView.value=!modView.value;
+  if(modView.value){
+    await loadMods()
   }
 }
 
@@ -154,6 +195,34 @@ watch(sort, loadPosts)
   <button class="btn" type="submit">Save changes</button>
 </form>
 </div>
+
+
+<div v-if="canModerate" class="section">
+  <button @click="toggleModView">Moderation Tools</button>
+  <div v-if="modView">
+  <h2>Moderators</h2>
+
+  <div v-if="moderators.length === 0" class="muted">No moderators yet.</div>
+  <div v-else class="list">
+    <div v-for="mod in moderators" :key="mod._id" class="card">
+      <div><strong>{{ mod.username }}</strong> — {{ mod.email }}</div>
+      <button class="btn ghost" type="button" @click="demoteMod(mod._id)">Demote</button>
+    </div>
+  </div>
+
+  <div class="divider"></div>
+
+  <h3>Promote by email</h3>
+  <form class="stack" @submit.prevent="promoteMod">
+    <label class="label">
+      User email
+      <input v-model="promoteEmail" type="email" required />
+    </label>
+    <button class="btn" type="submit">Promote</button>
+  </form>
+</div>
+</div>
+
 
       <RouterLink class="btn ghost" to="/topics">Back</RouterLink>
     </div>
