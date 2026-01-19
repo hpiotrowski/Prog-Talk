@@ -4,6 +4,7 @@ import TopicsView from '../views/TopicsView.vue'
 import TopicView from '../views/TopicView.vue'
 import WaitingView from '../views/WaitingView.vue'
 import AdminView from '../views/AdminView.vue'
+import SettingsView from '../views/SettingsView.vue'
 import { state } from '../state'
 
 

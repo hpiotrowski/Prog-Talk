@@ -271,9 +271,9 @@ router.post('/:id/demote', isMod, isApproved, async (req, res) => {
 // Block user in topic
 router.post('/:id/block', isMod, isApproved, async (req, res) => {
     try {
-        const { userId, reason, allowedTopicIds } = req.body;
-        if (!userId) {
-            return res.status(400).json({ message: 'userId is required' });
+        const { userId, email, reason, allowedTopicIds } = req.body;
+        if (!userId && !email) {
+            return res.status(400).json({ message: 'email or userId is required' });
         }
         const topic = await Topic.findById(req.params.id).select('isHidden');
         if (!topic) {
@@ -281,9 +281,21 @@ router.post('/:id/block', isMod, isApproved, async (req, res) => {
         }
         if (!(await ensureTopicVisible(topic, req.user.id, res))) return;
 
+        let user = null;
+        if (userId) {
+            user = await User.findById(userId).select('_id');
+        } else {
+            const normalizedEmail = String(email).toLowerCase().trim();
+            user = await User.findOne({ email: normalizedEmail }).select('_id');
+        }
+        if (!user) {
+            return res.status(404).json({ message: 'User not found' });
+        }
+        const targetUserId = user._id;
+
         const existing = await TopicBlock.findOne({
             topicId: req.params.id,
-            userId,
+            userId: targetUserId,
             isActive: true,
         });
 
@@ -296,7 +308,7 @@ router.post('/:id/block', isMod, isApproved, async (req, res) => {
 
         await TopicBlock.create({
             topicId: req.params.id,
-            userId,
+            userId: targetUserId,
             blockedBy: req.user.id,
             reason: reason || '',
             allowedTopicIds: Array.isArray(allowedTopicIds) ? allowedTopicIds : [],
@@ -313,18 +325,31 @@ router.post('/:id/block', isMod, isApproved, async (req, res) => {
 // Unblock user in topic
 router.post('/:id/unblock', isMod, isApproved, async (req, res) => {
     try {
-        const { userId } = req.body;
-        if (!userId) {
-            return res.status(400).json({ message: 'userId is required' });
+        const { userId, email } = req.body;
+        if (!userId && !email) {
+            return res.status(400).json({ message: 'email or userId is required' });
         }
         const topic = await Topic.findById(req.params.id).select('isHidden');
         if (!topic) {
             return res.status(404).json({ message: 'Topic not found' });
         }
         if (!(await ensureTopicVisible(topic, req.user.id, res))) return;
+
+        let user = null;
+        if (userId) {
+            user = await User.findById(userId).select('_id');
+        } else {
+            const normalizedEmail = String(email).toLowerCase().trim();
+            user = await User.findOne({ email: normalizedEmail }).select('_id');
+        }
+        if (!user) {
+            return res.status(404).json({ message: 'User not found' });
+        }
+        const targetUserId = user._id;
+
         const block = await TopicBlock.findOne({
             topicId: req.params.id,
-            userId,
+            userId: targetUserId,
             isActive: true,
         });
         if (!block) {
@@ -349,8 +374,18 @@ router.get('/:id/blocks', isMod, isApproved, async (req, res) => {
             return res.status(404).json({ message: 'Topic not found' });
         }
         if (!(await ensureTopicVisible(topic, req.user.id, res))) return;
-        const blocks = await TopicBlock.find({ topicId: req.params.id, isActive: true });
-        res.json({ blocks });
+        const blocks = await TopicBlock.find({ topicId: req.params.id, isActive: true })
+            .populate('userId', 'username email');
+        const formatted = blocks.map((block) => ({
+            _id: block._id,
+            userId: block.userId && block.userId._id ? block.userId._id : block.userId,
+            username: block.userId && block.userId.username ? block.userId.username : '',
+            email: block.userId && block.userId.email ? block.userId.email : '',
+            reason: block.reason,
+            allowedTopicIds: block.allowedTopicIds,
+            createdAt: block.createdAt,
+        }));
+        res.json({ blocks: formatted });
     } catch (error) {
         console.error('Error:', error);
         res.status(500).json({ error: 'Server error' });

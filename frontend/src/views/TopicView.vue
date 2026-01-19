@@ -29,10 +29,59 @@ const modView=ref(false)
 const moderators=ref([])
 const promoteEmail=ref("")
 
+const blockEmail=ref("")
+const blockReason=ref("")
+const allowedTopics=ref([]) //wyjatki
+const topicChildren=ref([]) //do checboxow
+const blocks=ref([])
+const blocksView=ref(false)
 
 
 
 const topicId = computed(() => route.params.id)
+
+
+async function loadChildren(){
+  try{
+    const {data}=await axios.get('/topics/all')
+     topicChildren.value=data.filter(t => String(t.parentId)===String(topicId.value))
+  }catch (err) {
+    error.value = err.response?.data?.message || err.response?.data?.error || err.message
+  }
+}
+
+async function loadBlocks(){
+  try{
+    const {data} =await axios.get(`/topics/${topicId.value}/blocks`)
+    blocks.value=data.blocks
+  }catch (err) {
+    error.value = err.response?.data?.message || err.response?.data?.error || err.message
+  }
+}
+
+async function blockUser(){
+  try{
+    await axios.post(`/topics/${topicId.value}/block`,{email:blockEmail.value,reason:blockReason.value,allowedTopicIds:allowedTopics.value})
+    blockEmail.value="";
+    blockReason.value=""
+    allowedTopics.value=[]
+    await loadBlocks()
+  }catch (err) {
+    error.value = err.response?.data?.message || err.response?.data?.error || err.message
+  }
+}
+
+
+async function unblockUser(email) {
+  try{
+    await axios.post(`/topics/${topicId.value}/unblock`,{email})
+    await loadBlocks()
+  }catch (err) {
+    error.value = err.response?.data?.message || err.response?.data?.error || err.message
+  }
+
+  
+}
 
 async function loadCanModerate() {
   try {
@@ -152,6 +201,16 @@ async function toggleModView(){
   }
 }
 
+async function toggleBlockView(){
+  blocksView.value=!blocksView.value;
+  if(blocksView.value){
+    await loadBlocks()
+    await loadChildren()
+  }
+}
+
+
+
 
 
 
@@ -176,55 +235,97 @@ watch(sort, loadPosts)
         <h1>{{ topic?.name || 'Topic' }}</h1>
         <p class="muted">{{ topic?.description || 'No description.' }}</p>
       </div>
-      <div class="divider"></div>
-
-<div v-if="canModerate">
-<button  class="btn ghost" type="button" @click="editMode = !editMode">
-  Edit topic
-</button>
-
-<form v-if="editMode" class="stack" @submit.prevent="updateTopic">
-  <label class="label">
-    Name
-    <input v-model="editName" required />
-  </label>
-  <label class="label">
-    Description
-    <textarea v-model="editDescription" required></textarea>
-  </label>
-  <button class="btn" type="submit">Save changes</button>
-</form>
-</div>
-
-
-<div v-if="canModerate" class="section">
-  <button @click="toggleModView">Moderation Tools</button>
-  <div v-if="modView">
-  <h2>Moderators</h2>
-
-  <div v-if="moderators.length === 0" class="muted">No moderators yet.</div>
-  <div v-else class="list">
-    <div v-for="mod in moderators" :key="mod._id" class="card">
-      <div><strong>{{ mod.username }}</strong> — {{ mod.email }}</div>
-      <button class="btn ghost" type="button" @click="demoteMod(mod._id)">Demote</button>
+      <div class="stack">
+        <button
+          v-if="canModerate"
+          class="btn ghost"
+          type="button"
+          @click="editMode = !editMode"
+        >
+          Edit topic
+        </button>
+        <RouterLink class="btn ghost" to="/topics">Back</RouterLink>
+      </div>
     </div>
-  </div>
 
-  <div class="divider"></div>
+    <form v-if="canModerate && editMode" class="stack" @submit.prevent="updateTopic">
+      <label class="label">
+        Name
+        <input v-model="editName" required />
+      </label>
+      <label class="label">
+        Description
+        <textarea v-model="editDescription" required></textarea>
+      </label>
+      <button class="btn" type="submit">Save changes</button>
+    </form>
 
-  <h3>Promote by email</h3>
-  <form class="stack" @submit.prevent="promoteMod">
-    <label class="label">
-      User email
-      <input v-model="promoteEmail" type="email" required />
-    </label>
-    <button class="btn" type="submit">Promote</button>
-  </form>
-</div>
-</div>
+    <div v-if="canModerate" class="section">
+      <div class="toolbar">
+        <button class="btn ghost" type="button" @click="toggleModView">
+          Moderation tools
+        </button>
+        <button class="btn ghost" type="button" @click="toggleBlockView">
+          Blocks
+        </button>
+      </div>
 
+      <div v-if="modView" class="stack">
+        <h2>Moderators</h2>
+        <div v-if="moderators.length === 0" class="muted">No moderators yet.</div>
+        <div v-else class="list">
+          <div v-for="mod in moderators" :key="mod._id" class="card">
+            <div><strong>{{ mod.username }}</strong> — {{ mod.email }}</div>
+            <button class="btn ghost" type="button" @click="demoteMod(mod._id)">Demote</button>
+          </div>
+        </div>
 
-      <RouterLink class="btn ghost" to="/topics">Back</RouterLink>
+        <div class="divider"></div>
+
+        <h3>Promote by email</h3>
+        <form class="stack" @submit.prevent="promoteMod">
+          <label class="label">
+            User email
+            <input v-model="promoteEmail" type="email" required />
+          </label>
+          <button class="btn" type="submit">Promote</button>
+        </form>
+      </div>
+
+      <div v-if="blocksView" class="stack">
+        <h2>Blocks</h2>
+        <div v-if="blocks.length === 0" class="muted">No blocks in this topic.</div>
+        <div v-else class="list">
+          <div v-for="block in blocks" :key="block._id" class="card">
+            <div><strong>{{ block.username }}</strong> — {{ block.email }}</div>
+            <button type="button" class="btn ghost" @click="unblockUser(block.email)">Unblock</button>
+          </div>
+        </div>
+
+        <div class="divider"></div>
+
+        <h3>Block user</h3>
+        <form class="stack" @submit.prevent="blockUser">
+          <label class="label">
+            Email
+            <input v-model="blockEmail" type="email" required />
+          </label>
+          <label class="label">
+            Reason
+            <input v-model="blockReason" type="text" />
+          </label>
+          <div v-if="topicChildren.length" class="stack">
+            <div class="muted">Allow access to subtopic</div>
+            <div class="list">
+              <label v-for="child in topicChildren" :key="child._id" class="label inline">
+                <input type="checkbox" :value="child._id" v-model="allowedTopics" />
+                {{ child.name }}
+              </label>
+            </div>
+          </div>
+          <button class="btn" type="submit">Block user</button>
+        </form>
+      </div>
     </div>
 
     <div class="toolbar">
