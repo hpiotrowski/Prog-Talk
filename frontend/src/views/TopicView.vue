@@ -36,6 +36,28 @@ const topicChildren=ref([]) //do checboxow
 const blocks=ref([])
 const blocksView=ref(false)
 
+async function toggleTopicLike() {
+  if (!topic.value?._id) return
+  try {
+    const { data } = await axios.post(`/topics/${topic.value._id}/like`)
+    topic.value.likedByMe = !!data.liked
+    topic.value.likesCount = data.likesCount ?? 0
+  } catch (err) {
+    error.value = err.response?.data?.message || err.response?.data?.error || err.message
+  }
+}
+
+async function togglePostLike(post) {
+  if (!post?._id) return
+  try {
+    const { data } = await axios.post(`/posts/${post._id}/like`)
+    post.likedByMe = !!data.liked
+    post.likesCount = data.likesCount ?? 0
+  } catch (err) {
+    error.value = err.response?.data?.message || err.response?.data?.error || err.message
+  }
+}
+
 
 
 const topicId = computed(() => route.params.id)
@@ -336,6 +358,9 @@ watch(sort, loadPosts)
           <option value="oldest">Oldest</option>
         </select>
       </label>
+      <button class="btn ghost" type="button" @click="toggleTopicLike">
+        {{ topic?.likedByMe ? 'Unlike' : 'Like' }} ({{ topic?.likesCount ?? 0 }})
+      </button>
     </div>
 
     <div v-if="loading" class="muted">Loading posts...</div>
@@ -345,6 +370,11 @@ watch(sort, loadPosts)
       <article v-for="post in posts" :key="post._id" class="card">
         <h3>{{ post.title }}</h3>
         <p class="muted">{{ post.content }}</p>
+        <div class="toolbar">
+          <button class="btn ghost" type="button" @click="togglePostLike(post)">
+            {{ post.likedByMe ? 'Unlike' : 'Like' }} ({{ post.likesCount ?? 0 }})
+          </button>
+        </div>
       </article>
     </div>
 

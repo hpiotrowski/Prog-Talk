@@ -4,6 +4,8 @@ import axios from 'axios'
 import { socket } from '../socket'
 
 const pendingUsers = ref([])
+const approvedUsers = ref([])
+const topics = ref([])
 const stats = ref(null)
 const error = ref('')
 const loading = ref(false)
@@ -15,6 +17,18 @@ async function loadPending() {
     params: { status: 'pending' },
   })
   pendingUsers.value = Array.isArray(data.users) ? data.users : []
+}
+
+async function loadApprovedUsers() {
+  const { data } = await axios.get('/admin/registrations', {
+    params: { status: 'approved' },
+  })
+  approvedUsers.value = Array.isArray(data.users) ? data.users : []
+}
+
+async function loadTopics() {
+  const { data } = await axios.get('/topics/all')
+  topics.value = Array.isArray(data) ? data : []
 }
 
 async function loadStats() {
@@ -32,11 +46,41 @@ async function reject(id) {
   await loadPending()
 }
 
+async function banUser(id) {
+  await axios.post(`/admin/users/${id}/ban`)
+  await loadApprovedUsers()
+}
+
+async function unbanUser(id) {
+  await axios.post(`/admin/users/${id}/unban`)
+  await loadApprovedUsers()
+}
+
+async function hideTopic(id) {
+  await axios.post(`/topics/${id}/hide`)
+  await loadTopics()
+}
+
+async function unhideTopic(id) {
+  await axios.post(`/topics/${id}/unhide`)
+  await loadTopics()
+}
+
+async function closeTopic(id) {
+  await axios.post(`/topics/${id}/close`)
+  await loadTopics()
+}
+
+async function openTopic(id) {
+  await axios.post(`/topics/${id}/open`)
+  await loadTopics()
+}
+
 async function refresh() {
   loading.value = true
   error.value = ''
   try {
-    await Promise.all([loadPending(), loadStats()])
+    await Promise.all([loadPending(), loadApprovedUsers(), loadTopics(), loadStats()])
   } catch (err) {
     error.value = err.response?.data?.message || err.response?.data?.error || err.message
   } finally {
@@ -78,6 +122,60 @@ onBeforeUnmount(()=>{
           <div class="toolbar">
             <button class="btn" type="button" @click="approve(user._id)">Approve</button>
             <button class="btn ghost" type="button" @click="reject(user._id)">Reject</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="divider"></div>
+
+    <section class="section">
+      <h2>Users</h2>
+      <div v-if="loading" class="muted">Loading...</div>
+      <div v-else-if="approvedUsers.length === 0" class="muted">No approved users.</div>
+      <div v-else class="list">
+        <div v-for="user in approvedUsers" :key="user._id" class="card">
+          <div><strong>{{ user.username }}</strong> — {{ user.email }}</div>
+          <div class="muted">{{ user.isBanned ? 'Banned' : 'Active' }}</div>
+          <div class="toolbar">
+            <button v-if="!user.isBanned" class="btn" type="button" @click="banUser(user._id)">
+              Ban
+            </button>
+            <button v-else class="btn ghost" type="button" @click="unbanUser(user._id)">
+              Unban
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="divider"></div>
+
+    <section class="section">
+      <h2>Topics</h2>
+      <div v-if="loading" class="muted">Loading...</div>
+      <div v-else-if="topics.length === 0" class="muted">No topics.</div>
+      <div v-else class="list">
+        <div v-for="topic in topics" :key="topic._id" class="card">
+          <div><strong>{{ topic.name }}</strong></div>
+          <div class="muted">
+            {{ topic.isHidden ? 'Hidden' : 'Visible' }} · {{ topic.isClosed ? 'Closed' : 'Open' }}
+          </div>
+          <div class="toolbar">
+            <button
+              class="btn ghost"
+              type="button"
+              @click="topic.isHidden ? unhideTopic(topic._id) : hideTopic(topic._id)"
+            >
+              {{ topic.isHidden ? 'Unhide' : 'Hide' }}
+            </button>
+            <button
+              class="btn ghost"
+              type="button"
+              @click="topic.isClosed ? openTopic(topic._id) : closeTopic(topic._id)"
+            >
+              {{ topic.isClosed ? 'Open' : 'Close' }}
+            </button>
           </div>
         </div>
       </div>

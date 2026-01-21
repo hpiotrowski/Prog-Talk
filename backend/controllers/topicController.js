@@ -36,8 +36,18 @@ router.get("/all", requireAuth, isApproved, async(req,res)=>{
     try{
         const admin = await isAdminUser(req.user.id);
         const filter = admin ? {} : { isHidden: false };
-        const topics = await Topic.find(filter);
-        return res.send(topics)
+        const topics = await Topic.find(filter).lean();
+        const userId = req.user.id;
+        const items = topics.map((topic) => {
+            const likedBy = Array.isArray(topic.likedBy) ? topic.likedBy : [];
+            const { likedBy: _ignored, ...rest } = topic;
+            return {
+                ...rest,
+                likesCount: likedBy.length,
+                likedByMe: likedBy.some((id) => id.toString() === userId),
+            };
+        });
+        return res.json(items);
 
 
 
@@ -52,12 +62,18 @@ router.get("/all", requireAuth, isApproved, async(req,res)=>{
 // Get topic
 router.get('/:id', requireAuth, isApproved, async (req, res) => {  
     try {
-        const topic = await Topic.findById(req.params.id);  
+        const topic = await Topic.findById(req.params.id).lean();  
         if (!topic) {
             return res.status(404).json({ message: 'Topic not found' });
         }
         if (!(await ensureTopicVisible(topic, req.user.id, res))) return;
-        res.json(topic);
+        const likedBy = Array.isArray(topic.likedBy) ? topic.likedBy : [];
+        const { likedBy: _ignored, ...rest } = topic;
+        res.json({
+            ...rest,
+            likesCount: likedBy.length,
+            likedByMe: likedBy.some((id) => id.toString() === req.user.id),
+        });
     } catch (error) {
         console.error('Error:', error);
         res.status(500).json({ error: 'Server error' });
@@ -150,7 +166,7 @@ router.post('/:id/like', requireAuth, isApproved, async (req, res) => {
             topic.likedBy.push(req.user.id);
         }
         await topic.save();
-        res.status(200).json({ liked: !alreadyLiked });
+        res.status(200).json({ liked: !alreadyLiked, likesCount: topic.likedBy.length });
     } catch (error) {
         console.error('Error:', error);
         res.status(500).json({ error: 'Failed to like topic' });
@@ -232,6 +248,39 @@ router.post('/:id/promote', isMod, isApproved, async (req, res) => {
             });
         }
 
+        const descendantTopics = await Topic.find({ ancestors: topic._id })
+            .select('_id moderators mainModerator')
+            .lean();
+        const targetId = user._id.toString();
+        const descendantIds = descendantTopics
+            .filter((child) => {
+                const isMain = child.mainModerator && child.mainModerator.toString() === targetId;
+                const isMod = (child.moderators || []).some((id) => id.toString() === targetId);
+                return !isMain && !isMod;
+            })
+            .map((child) => child._id);
+
+        if (descendantIds.length > 0) {
+            await Topic.updateMany(
+                { _id: { $in: descendantIds } },
+                { $addToSet: { moderators: user._id } }
+            );
+
+            const records = descendantIds.map((topicId) => ({
+                topicId,
+                userId: user._id,
+                promotedBy: req.user.id,
+                isMain: false,
+            }));
+            try {
+                await TopicModerator.insertMany(records, { ordered: false });
+            } catch (error) {
+                if (!error || error.code !== 11000) {
+                    throw error;
+                }
+            }
+        }
+
         res.status(200).json({ message: 'User promoted' });
     } catch (error) {
         console.error('Error:', error);
@@ -259,8 +308,19 @@ router.post('/:id/demote', isMod, isApproved, async (req, res) => {
             return res.status(403).json({ message: 'You can only demote users you promoted' });
         }
 
-        await TopicModerator.deleteOne({ topicId: req.params.id, userId });
-        await Topic.updateOne({ _id: req.params.id }, { $pull: { moderators: userId } });
+        const descendantTopics = await Topic.find({
+            ancestors: req.params.id,
+            mainModerator: { $ne: userId },
+        })
+            .select('_id')
+            .lean();
+        const topicIds = [req.params.id, ...descendantTopics.map((child) => child._id)];
+
+        await TopicModerator.deleteMany({ topicId: { $in: topicIds }, userId });
+        await Topic.updateMany(
+            { _id: { $in: topicIds }, mainModerator: { $ne: userId } },
+            { $pull: { moderators: userId } }
+        );
         res.status(200).json({ message: 'User demoted' });
     } catch (error) {
         console.error('Error:', error);

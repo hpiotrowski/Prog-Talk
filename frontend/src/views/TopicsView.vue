@@ -9,6 +9,16 @@ const topicName=ref("")
 const topicDescription=ref("")
 const modalActive=ref(false)
 
+async function toggleTopicLike(topic) {
+  if (!topic?._id) return
+  try {
+    const { data } = await axios.post(`/topics/${topic._id}/like`)
+    topic.likedByMe = !!data.liked
+    topic.likesCount = data.likesCount ?? 0
+  } catch (err) {
+    error.value = err.response?.data?.message || err.response?.data?.error || err.message
+  }
+}
 
 async function loadTopics() {
   loading.value = true
@@ -53,9 +63,16 @@ onMounted(loadTopics)
     <div v-else-if="error" class="status error">{{ error }}</div>
     <div v-else-if="topics.length === 0" class="muted">No topics yet.</div>
     <div v-else class="list">
-      <RouterLink v-for="topic in topics" :key="topic._id" :to="`/topics/${topic._id}`" class="card">
-        {{ topic.name }}
-      </RouterLink>
+      <div v-for="topic in topics" :key="topic._id" class="card">
+        <RouterLink :to="`/topics/${topic._id}`">
+          {{ topic.name }}
+        </RouterLink>
+        <div class="toolbar">
+          <button class="btn ghost" type="button" @click="toggleTopicLike(topic)">
+            {{ topic.likedByMe ? 'Unlike' : 'Like' }} ({{ topic.likesCount ?? 0 }})
+          </button>
+        </div>
+      </div>
     </div>
     <button @click="modalActive=!modalActive">Add Topic</button>
       <form v-if="modalActive"  @submit.prevent="addTopic">

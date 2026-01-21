@@ -103,20 +103,29 @@ router.post('/logout', (req, res, next) => {
 });
 
 
-router.get('/me', (req, res) => {
+router.get('/me', async (req, res) => {
     if (!req.user) return res.json({ user: null })
-    res.json({
-      user: {
-        id: req.user.id,
-        username: req.user.username,
-        email: req.user.email,
-        role: req.user.role,
-        registrationStatus: req.user.registrationStatus,
-        isActive: req.user.isActive,
-        isBanned: req.user.isBanned,
-      }
-    })
-  })
+    try {
+        const user = await User.findById(req.user.id).select(
+            'username email role registrationStatus isActive isBanned'
+        );
+        if (!user) return res.json({ user: null })
+        res.json({
+            user: {
+                id: user.id,
+                username: user.username,
+                email: user.email,
+                role: user.role,
+                registrationStatus: user.registrationStatus,
+                isActive: user.isActive,
+                isBanned: user.isBanned,
+            }
+        })
+    } catch (error) {
+        console.error('Auth me error:', error);
+        res.status(500).json({ message: 'Server error' });
+    }
+})
   
 
 module.exports = router;

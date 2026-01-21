@@ -37,11 +37,23 @@ router.get('/topic/:id', requireAuth, isApproved, async (req, res) => {
             Post.find(filter)
                 .sort({ createdAt: createdAtSort })
                 .skip((pageNum - 1) * limitNum)
-                .limit(limitNum),
+                .limit(limitNum)
+                .lean(),
             Post.countDocuments(filter),
         ]);
 
-        res.json({ items, page: pageNum, limit: limitNum, total });
+        const userId = req.user.id;
+        const mappedItems = items.map((post) => {
+            const likes = Array.isArray(post.likes) ? post.likes : [];
+            const { likes: _ignored, ...rest } = post;
+            return {
+                ...rest,
+                likesCount: likes.length,
+                likedByMe: likes.some((id) => id.toString() === userId),
+            };
+        });
+
+        res.json({ items: mappedItems, page: pageNum, limit: limitNum, total });
     } catch (error) {
         console.error('Error:', error);
         res.status(500).json({ error: 'Server error' });
@@ -89,7 +101,7 @@ router.post('/topic/:id', requireAuth, isApproved, checkTopicBlock, async (req, 
 
 router.get('/:id', requireAuth, isApproved, async (req, res) => {
     try {
-        const post = await Post.findById(req.params.id);
+        const post = await Post.findById(req.params.id).lean();
         if (!post || post.isDeleted) {
             return res.status(404).json({ message: 'Post not found' });
         }
@@ -100,7 +112,13 @@ router.get('/:id', requireAuth, isApproved, async (req, res) => {
                 return res.status(403).json({ message: 'Topic is hidden' });
             }
         }
-        res.json(post);
+        const likes = Array.isArray(post.likes) ? post.likes : [];
+        const { likes: _ignored, ...rest } = post;
+        res.json({
+            ...rest,
+            likesCount: likes.length,
+            likedByMe: likes.some((id) => id.toString() === req.user.id),
+        });
     } catch (error) {
         console.error('Error:', error);
         res.status(500).json({ error: 'Server error' });
@@ -194,7 +212,7 @@ router.post('/:id/like', requireAuth, isApproved, async (req, res) => {
         }
         await post.save();
 
-        res.json({ liked: !alreadyLiked });
+        res.json({ liked: !alreadyLiked, likesCount: post.likes.length });
     } catch (error) {
         console.error('Error:', error);
         res.status(500).json({ error: 'Failed to like post' });
