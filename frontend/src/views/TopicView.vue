@@ -4,6 +4,10 @@ import { useRoute, useRouter } from 'vue-router'
 import axios from 'axios'
 import hljs from 'highlight.js'
 import 'highlight.js/styles/github.css'
+import TopicHeader from '../components/TopicHeader.vue'
+import PostList from '../components/PostList.vue'
+import PostComposer from '../components/PostComposer.vue'
+import ModerationPanel from '../components/ModerationPanel.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -212,11 +216,6 @@ async function createPost() {
   }
 }
 
-function tagLabel(id) {
-  const tag = tags.value.find((item) => String(item._id) === String(id))
-  return tag ? tag.name : ''
-}
-
 async function createSubtopic(){
   try{
     await axios.post(`/topics/${topicId.value}/create`,{name:subtopicName.value,description:subtopicDescription.value})
@@ -284,104 +283,36 @@ watch(sort, loadPosts)
 
 <template>
   <div class="panel">
-    <div class="topic-header">
-      <div>
-        <h1>{{ topic?.name || 'Topic' }}</h1>
-        <p class="muted">{{ topic?.description || 'No description.' }}</p>
-      </div>
-      <div class="stack">
-        <button
-          v-if="canModerate"
-          class="btn ghost"
-          type="button"
-          @click="editMode = !editMode"
-        >
-          Edit topic
-        </button>
-        <RouterLink class="btn ghost" to="/topics">Back</RouterLink>
-      </div>
-    </div>
+    <TopicHeader
+      :topic="topic"
+      :can-moderate="canModerate"
+      :edit-mode="editMode"
+      :edit-name="editName"
+      :edit-description="editDescription"
+      @toggle-edit="editMode = !editMode"
+      @update:editName="editName = $event"
+      @update:editDescription="editDescription = $event"
+      @save="updateTopic"
+    />
 
-    <form v-if="canModerate && editMode" class="stack" @submit.prevent="updateTopic">
-      <label class="label">
-        Name
-        <input v-model="editName" required />
-      </label>
-      <label class="label">
-        Description
-        <textarea v-model="editDescription" required></textarea>
-      </label>
-      <button class="btn" type="submit">Save changes</button>
-    </form>
-
-    <div v-if="canModerate" class="section">
-      <div class="toolbar">
-        <button class="btn ghost" type="button" @click="toggleModView">
-          Moderation tools
-        </button>
-        <button class="btn ghost" type="button" @click="toggleBlockView">
-          Blocks
-        </button>
-      </div>
-
-      <div v-if="modView" class="stack">
-        <h2>Moderators</h2>
-        <div v-if="moderators.length === 0" class="muted">No moderators yet.</div>
-        <div v-else class="list">
-          <div v-for="mod in moderators" :key="mod._id" class="card">
-            <div><strong>{{ mod.username }}</strong> — {{ mod.email }}</div>
-            <button class="btn ghost" type="button" @click="demoteMod(mod._id)">Demote</button>
-          </div>
-        </div>
-
-        <div class="divider"></div>
-
-        <h3>Promote by email</h3>
-        <form class="stack" @submit.prevent="promoteMod">
-          <label class="label">
-            User email
-            <input v-model="promoteEmail" type="email" required />
-          </label>
-          <button class="btn" type="submit">Promote</button>
-        </form>
-
-      </div>
-
-      <div v-if="blocksView" class="stack">
-        <h2>Blocks</h2>
-        <div v-if="blocks.length === 0" class="muted">No blocks in this topic.</div>
-        <div v-else class="list">
-          <div v-for="block in blocks" :key="block._id" class="card">
-            <div><strong>{{ block.username }}</strong> — {{ block.email }}</div>
-            <button type="button" class="btn ghost" @click="unblockUser(block.email)">Unblock</button>
-          </div>
-        </div>
-
-        <div class="divider"></div>
-
-        <h3>Block user</h3>
-        <form class="stack" @submit.prevent="blockUser">
-          <label class="label">
-            Email
-            <input v-model="blockEmail" type="email" required />
-          </label>
-          <label class="label">
-            Reason
-            <input v-model="blockReason" type="text" />
-          </label>
-          <div v-if="topicChildren.length" class="stack">
-            <div class="muted">Allow access to subtopic</div>
-            <div class="list">
-              <label v-for="child in topicChildren" :key="child._id" class="label inline">
-                <input type="checkbox" :value="child._id" v-model="allowedTopics" />
-                {{ child.name }}
-              </label>
-            </div>
-          </div>
-          <button class="btn" type="submit">Block user</button>
-        </form>
-      </div>
-    </div>
+    <ModerationPanel
+      :can-moderate="canModerate"
+      :mod-view="modView"
+      :blocks-view="blocksView"
+      :moderators="moderators"
+      :blocks="blocks"
+      :topic-children="topicChildren"
+      v-model:promote-email="promoteEmail"
+      v-model:block-email="blockEmail"
+      v-model:block-reason="blockReason"
+      v-model:allowed-topics="allowedTopics"
+      @toggle-mod-view="toggleModView"
+      @toggle-block-view="toggleBlockView"
+      @promote="promoteMod"
+      @demote="demoteMod"
+      @block="blockUser"
+      @unblock="unblockUser"
+    />
 
     <div class="toolbar">
       <label class="label inline">
@@ -396,52 +327,24 @@ watch(sort, loadPosts)
       </button>
     </div>
 
-    <div v-if="loading" class="muted">Loading posts...</div>
-    <div v-else-if="error" class="status error">{{ error }}</div>
-    <div v-else-if="posts.length === 0" class="muted">No posts yet.</div>
-    <div v-else class="list">
-      <article v-for="post in posts" :key="post._id" class="card">
-        <h3>{{ post.title }}</h3>
-        <p class="muted">{{ post.content }}</p>
-        <pre v-if="post.code"><code>{{ post.code }}</code></pre>
-        <div v-if="post.tags && post.tags.length" class="muted">
-          <span v-for="tagId in post.tags" :key="tagId">#{{ tagLabel(tagId) }} </span>
-        </div>
-        <div class="toolbar">
-          <button class="btn ghost" type="button" @click="togglePostLike(post)">
-            {{ post.likedByMe ? 'Unlike' : 'Like' }} ({{ post.likesCount ?? 0 }})
-          </button>
-        </div>
-      </article>
-    </div>
+    <PostList
+      :posts="posts"
+      :loading="loading"
+      :error="error"
+      :tags="tags"
+      @toggle-like="togglePostLike"
+    />
 
     <div class="divider"></div>
 
-    <h2>New post</h2>
-    <form class="stack" @submit.prevent="createPost">
-      <label class="label">
-        Title
-        <input v-model="title" required />
-      </label>
-      <label class="label">
-        Content
-        <textarea v-model="content" required></textarea>
-      </label>
-      <label class="label">
-        Code
-        <textarea v-model="code"></textarea>
-      </label>
-      <label v-if="tags.length" class="label">
-        Tags
-        <select v-model="selectedTags" multiple>
-          <option v-for="tag in tags" :key="tag._id" :value="tag._id">
-            {{ tag.name }}
-          </option>
-        </select>
-      </label>
-      <div v-else class="muted">No tags available.</div>
-      <button class="btn" type="submit">Publish</button>
-    </form>
+    <PostComposer
+      v-model:title="title"
+      v-model:content="content"
+      v-model:code="code"
+      v-model:selectedTags="selectedTags"
+      :tags="tags"
+      @submit="createPost"
+    />
     <div class="divider"></div>
     <div v-if="canModerate">
    <h2>New subtopic</h2>
