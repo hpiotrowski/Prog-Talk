@@ -1,7 +1,9 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, ref, watch, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import axios from 'axios'
+import hljs from 'highlight.js'
+import 'highlight.js/styles/github.css'
 
 const route = useRoute()
 const router = useRouter()
@@ -14,6 +16,7 @@ const error = ref('')
 const sort = ref('latest')
 const title = ref('')
 const content = ref('')
+const code = ref('')
 const tags = ref([])
 const selectedTags = ref([])
 
@@ -167,15 +170,23 @@ async function loadTopic() {
 async function loadPosts() {
   loading.value = true
   error.value = ''
+  let didLoad = false
   try {
     const { data } = await axios.get(`/posts/topic/${topicId.value}`, {
       params: { sort: sort.value },
     })
     posts.value = data.items || []
+    didLoad = true
   } catch (err) {
     error.value = err.response?.data?.message || err.response?.data?.error || err.message
   } finally {
     loading.value = false
+  }
+  if (didLoad) {
+    await nextTick()
+    document.querySelectorAll('pre code').forEach((el) => {
+      hljs.highlightElement(el)
+    })
   }
 }
 
@@ -188,10 +199,12 @@ async function createPost() {
     await axios.post(`/posts/topic/${topicId.value}`, {
       title: title.value,
       content: content.value,
+      code: code.value,
       tags: selectedTags.value,
     })
     title.value = ''
     content.value = ''
+    code.value = ''
     selectedTags.value = []
     await loadPosts()
   } catch (err) {
@@ -390,6 +403,7 @@ watch(sort, loadPosts)
       <article v-for="post in posts" :key="post._id" class="card">
         <h3>{{ post.title }}</h3>
         <p class="muted">{{ post.content }}</p>
+        <pre v-if="post.code"><code>{{ post.code }}</code></pre>
         <div v-if="post.tags && post.tags.length" class="muted">
           <span v-for="tagId in post.tags" :key="tagId">#{{ tagLabel(tagId) }} </span>
         </div>
@@ -412,6 +426,10 @@ watch(sort, loadPosts)
       <label class="label">
         Content
         <textarea v-model="content" required></textarea>
+      </label>
+      <label class="label">
+        Code
+        <textarea v-model="code"></textarea>
       </label>
       <label v-if="tags.length" class="label">
         Tags
