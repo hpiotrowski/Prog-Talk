@@ -6,6 +6,8 @@ import { socket } from '../socket'
 const pendingUsers = ref([])
 const approvedUsers = ref([])
 const topics = ref([])
+const globalTags = ref([])
+const globalTagName = ref('')
 const stats = ref(null)
 const error = ref('')
 const loading = ref(false)
@@ -29,6 +31,12 @@ async function loadApprovedUsers() {
 async function loadTopics() {
   const { data } = await axios.get('/topics/all')
   topics.value = Array.isArray(data) ? data : []
+}
+
+async function loadGlobalTags() {
+  const { data } = await axios.get('/tags')
+  const tags = Array.isArray(data.tags) ? data.tags : []
+  globalTags.value = tags.filter((tag) => !tag.topicId)
 }
 
 async function loadStats() {
@@ -76,11 +84,23 @@ async function openTopic(id) {
   await loadTopics()
 }
 
+async function createGlobalTag() {
+  if (!globalTagName.value) return
+  await axios.post('/tags', { name: globalTagName.value })
+  globalTagName.value = ''
+  await loadGlobalTags()
+}
+
+async function deleteGlobalTag(id) {
+  await axios.delete(`/tags/${id}`)
+  await loadGlobalTags()
+}
+
 async function refresh() {
   loading.value = true
   error.value = ''
   try {
-    await Promise.all([loadPending(), loadApprovedUsers(), loadTopics(), loadStats()])
+    await Promise.all([loadPending(), loadApprovedUsers(), loadTopics(), loadGlobalTags(), loadStats()])
   } catch (err) {
     error.value = err.response?.data?.message || err.response?.data?.error || err.message
   } finally {
@@ -175,6 +195,30 @@ onBeforeUnmount(()=>{
               @click="topic.isClosed ? openTopic(topic._id) : closeTopic(topic._id)"
             >
               {{ topic.isClosed ? 'Open' : 'Close' }}
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="divider"></div>
+
+    <section class="section">
+      <h2>Global tags</h2>
+      <form class="stack" @submit.prevent="createGlobalTag">
+        <label class="label">
+          Name
+          <input v-model="globalTagName" required />
+        </label>
+        <button class="btn" type="submit">Add tag</button>
+      </form>
+      <div v-if="globalTags.length === 0" class="muted">No global tags.</div>
+      <div v-else class="list">
+        <div v-for="tag in globalTags" :key="tag._id" class="card">
+          <div><strong>{{ tag.name }}</strong></div>
+          <div class="toolbar">
+            <button class="btn ghost" type="button" @click="deleteGlobalTag(tag._id)">
+              Delete
             </button>
           </div>
         </div>

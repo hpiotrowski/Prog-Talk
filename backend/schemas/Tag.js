@@ -7,10 +7,6 @@ const tagSchema = new Schema({
         trim: true,
         maxlength: 64,
     },
-    description: {
-        type: String,
-        default: '',
-    },
     topicId: {
         type: Schema.Types.ObjectId,
         ref: 'Topic',

@@ -14,6 +14,8 @@ const error = ref('')
 const sort = ref('latest')
 const title = ref('')
 const content = ref('')
+const tags = ref([])
+const selectedTags = ref([])
 
 const subtopicName=ref("")
 const subtopicDescription=ref("")
@@ -113,6 +115,15 @@ async function loadCanModerate() {
     canModerate.value = false
   }
 }
+async function loadTags() {
+  try {
+    const { data } = await axios.get('/tags')
+    const all = Array.isArray(data.tags) ? data.tags : []
+    tags.value = all.sort((a, b) => a.name.localeCompare(b.name))
+  } catch (err) {
+    error.value = err.response?.data?.message || err.response?.data?.error || err.message
+  }
+}
 async function loadMods(){
   try{
     const {data}=await axios.get(`/topics/${topicId.value}/moderators`)
@@ -177,15 +188,21 @@ async function createPost() {
     await axios.post(`/posts/topic/${topicId.value}`, {
       title: title.value,
       content: content.value,
+      tags: selectedTags.value,
     })
     title.value = ''
     content.value = ''
+    selectedTags.value = []
     await loadPosts()
   } catch (err) {
     error.value = err.response?.data?.message || err.response?.data?.error || err.message
   }
 }
 
+function tagLabel(id) {
+  const tag = tags.value.find((item) => String(item._id) === String(id))
+  return tag ? tag.name : ''
+}
 
 async function createSubtopic(){
   try{
@@ -244,6 +261,8 @@ watch(topicId, async (id) => {
   await loadTopic()
   await loadPosts()
   await loadCanModerate()
+  selectedTags.value = []
+  await loadTags()
 
 }, { immediate: true })
 
@@ -312,6 +331,7 @@ watch(sort, loadPosts)
           </label>
           <button class="btn" type="submit">Promote</button>
         </form>
+
       </div>
 
       <div v-if="blocksView" class="stack">
@@ -370,6 +390,9 @@ watch(sort, loadPosts)
       <article v-for="post in posts" :key="post._id" class="card">
         <h3>{{ post.title }}</h3>
         <p class="muted">{{ post.content }}</p>
+        <div v-if="post.tags && post.tags.length" class="muted">
+          <span v-for="tagId in post.tags" :key="tagId">#{{ tagLabel(tagId) }} </span>
+        </div>
         <div class="toolbar">
           <button class="btn ghost" type="button" @click="togglePostLike(post)">
             {{ post.likedByMe ? 'Unlike' : 'Like' }} ({{ post.likesCount ?? 0 }})
@@ -390,6 +413,15 @@ watch(sort, loadPosts)
         Content
         <textarea v-model="content" required></textarea>
       </label>
+      <label v-if="tags.length" class="label">
+        Tags
+        <select v-model="selectedTags" multiple>
+          <option v-for="tag in tags" :key="tag._id" :value="tag._id">
+            {{ tag.name }}
+          </option>
+        </select>
+      </label>
+      <div v-else class="muted">No tags available.</div>
       <button class="btn" type="submit">Publish</button>
     </form>
     <div class="divider"></div>
