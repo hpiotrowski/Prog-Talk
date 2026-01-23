@@ -6,7 +6,9 @@ const cors = require('cors');
 const passport = require('passport');
 const session = require('express-session');
 const MongoStore = require('connect-mongo');
-const http=require("http")
+const http = require("http");
+const https = require("https");
+const fs = require("fs");
 const app = express();
 const port = process.env.PORT || 3000;
 const mongoURI = process.env.MONGODB_URI;
@@ -19,16 +21,30 @@ const admin = require('./controllers/adminController');
 const tags = require('./controllers/tagController');
 const { Server } = require("socket.io");
 
-const server = http.createServer(app);
+let server;
+const sslKeyPath = path.join(__dirname, 'ssl', 'key.pem');
+const sslCertPath = path.join(__dirname, 'ssl', 'cert.pem');
+
+if (fs.existsSync(sslKeyPath) && fs.existsSync(sslCertPath)) {
+  const sslOptions = {
+    key: fs.readFileSync(sslKeyPath),
+    cert: fs.readFileSync(sslCertPath)
+  };
+  server = https.createServer(sslOptions, app);
+  console.log('SSL certificate');
+} else {
+  server = http.createServer(app);
+  console.log('No SSL certificates ');
+}
 
 
 const io = new Server(server, {
   cors: { origin: true, credentials: true },
 });
-app.set('io',io)
+app.set('io', io)
 
-io.on("connection",(socket)=>{
-  socket.on('join-admin',()=>socket.join('admins'))
+io.on("connection", (socket) => {
+  socket.on('join-admin', () => socket.join('admins'))
 })
 
 if (!mongoURI) {
@@ -51,7 +67,7 @@ mongoose.connect(mongoURI)
   });
 
 app.use(cors({
-  origin: true, 
+  origin: true,
   credentials: true,
 }));
 app.use(express.json());
@@ -64,8 +80,8 @@ app.use(session({
   saveUninitialized: false,
   cookie: {
     httpOnly: true,
-    secure: false, 
-    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production' || true,
+    sameSite: 'none',
   },
   store: MongoStore.create({
     mongoUrl: mongoURI,
@@ -75,7 +91,7 @@ app.use(session({
 app.use(passport.initialize());
 app.use(passport.session());
 
-app.use('/users',users)
+app.use('/users', users)
 app.use('/topics', topics);
 app.use('/auth', auth);
 app.use('/posts', posts);

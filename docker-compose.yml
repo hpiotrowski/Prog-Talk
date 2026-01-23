@@ -12,6 +12,34 @@ services:
     networks:
       - progtalk-network
 
+  backend:
+    build: ./backend
+    container_name: progtalk-backend
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    env_file:
+      - ./backend/.env
+    volumes:
+      - ./ssl:/app/ssl:ro
+    depends_on:
+      - mongodb
+    networks:
+      - progtalk-network
+
+  frontend:
+    build: ./frontend
+    container_name: progtalk-frontend
+    restart: unless-stopped
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./ssl:/app/ssl:ro
+    depends_on:
+      - backend
+    networks:
+      - progtalk-network
+
 volumes:
   mongodb_data:
 
