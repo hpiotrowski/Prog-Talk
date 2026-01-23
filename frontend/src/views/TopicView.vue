@@ -74,6 +74,15 @@ async function togglePostLike(post) {
     error.value = err.response?.data?.message || err.response?.data?.error || err.message
   }
 }
+async function deletePost(post){
+  if (!post?._id) return
+  try {
+    await axios.delete(`/posts/${post._id}`)
+    await loadPosts()
+  } catch (err) {
+    error.value = err.response?.data?.message || err.response?.data?.error || err.message
+  }
+}
 
 
 
@@ -364,6 +373,7 @@ watch(sort,()=>{
       :error="error"
       :tags="tags"
       @toggle-like="togglePostLike"
+      @delete-post="deletePost"
     />
     <div>
       <button :disabled="page <=1" @click="changePage('prev')">Prev</button>

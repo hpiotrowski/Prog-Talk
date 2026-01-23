@@ -18,7 +18,7 @@ const props = defineProps({
   },
 })
 
-const emit = defineEmits(['toggle-like'])
+const emit = defineEmits(['toggle-like','delete-post'])
 
 function tagLabel(id) {
   const tag = props.tags.find((item) => String(item._id) === String(id))
@@ -27,6 +27,10 @@ function tagLabel(id) {
 
 function toggleLike(post) {
   emit('toggle-like', post)
+}
+
+function deletePost(post){
+  emit("delete-post",post)
 }
 </script>
 
@@ -46,7 +50,7 @@ function toggleLike(post) {
         <button class="btn ghost" type="button" @click="toggleLike(post)">
           {{ post.likedByMe ? 'Unlike' : 'Like' }} ({{ post.likesCount ?? 0 }})
         </button>
-        <button >Delete Post</button>
+        <button @click="deletePost(post)">Delete Post</button>
       </div>
     </article>
   </div>
