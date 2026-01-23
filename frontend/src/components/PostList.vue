@@ -46,6 +46,7 @@ function toggleLike(post) {
         <button class="btn ghost" type="button" @click="toggleLike(post)">
           {{ post.likedByMe ? 'Unlike' : 'Like' }} ({{ post.likesCount ?? 0 }})
         </button>
+        <button >Delete Post</button>
       </div>
     </article>
   </div>

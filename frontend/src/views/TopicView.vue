@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref, watch, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import {state} from '../state'
 import axios from 'axios'
 import hljs from 'highlight.js'
 import 'highlight.js/styles/github.css'
@@ -23,6 +24,7 @@ const content = ref('')
 const code = ref('')
 const tags = ref([])
 const selectedTags = ref([])
+const composerOpen = ref(false)
 
 const subtopicName=ref("")
 const subtopicDescription=ref("")
@@ -44,6 +46,12 @@ const allowedTopics=ref([]) //wyjatki
 const topicChildren=ref([]) //do checboxow
 const blocks=ref([])
 const blocksView=ref(false)
+
+
+//pagination
+const page=ref(1)
+const limit=ref(5)
+const total=ref(0)
 
 async function toggleTopicLike() {
   if (!topic.value?._id) return
@@ -177,8 +185,9 @@ async function loadPosts() {
   let didLoad = false
   try {
     const { data } = await axios.get(`/posts/topic/${topicId.value}`, {
-      params: { sort: sort.value },
+      params: { sort: sort.value,page:page.value,limit:limit.value},
     })
+    total.value=data.total || 0;
     posts.value = data.items || []
     didLoad = true
   } catch (err) {
@@ -194,10 +203,14 @@ async function loadPosts() {
   }
 }
 
+const totalPages=computed(()=>Math.max(1,Math.ceil(total.value/limit.value)))
+
+
+
 async function createPost() {
   if (!title.value || !content.value) {
     error.value = 'Title and content are required.'
-    return
+    return false
   }
   try {
     await axios.post(`/posts/topic/${topicId.value}`, {
@@ -211,9 +224,16 @@ async function createPost() {
     code.value = ''
     selectedTags.value = []
     await loadPosts()
+    return true
   } catch (err) {
     error.value = err.response?.data?.message || err.response?.data?.error || err.message
+    return false
   }
+}
+
+async function submitPost() {
+  const ok = await createPost()
+  if (ok) composerOpen.value = false
 }
 
 async function createSubtopic(){
@@ -259,7 +279,14 @@ async function toggleBlockView(){
     await loadChildren()
   }
 }
-
+function changePage(direction) {
+  if (direction === 'next' && page.value < totalPages.value) {
+    page.value += 1
+  } else if (direction === 'prev' && page.value > 1) {
+    page.value -= 1
+  }
+  loadPosts()
+}
 
 
 
@@ -278,7 +305,10 @@ watch(topicId, async (id) => {
 
 }, { immediate: true })
 
-watch(sort, loadPosts)
+watch(sort,()=>{
+  page.value=1;
+  loadPosts()
+})
 </script>
 
 <template>
@@ -325,6 +355,7 @@ watch(sort, loadPosts)
       <button class="btn ghost" type="button" @click="toggleTopicLike">
         {{ topic?.likedByMe ? 'Unlike' : 'Like' }} ({{ topic?.likesCount ?? 0 }})
       </button>
+      <button class="btn" type="button" @click="composerOpen = true">New post</button>
     </div>
 
     <PostList
@@ -334,32 +365,61 @@ watch(sort, loadPosts)
       :tags="tags"
       @toggle-like="togglePostLike"
     />
+    <div>
+      <button :disabled="page <=1" @click="changePage('prev')">Prev</button>
+      <button :disabled="page>=totalPages" @click="changePage('next')">Next</button>
+
+    </div>
 
     <div class="divider"></div>
 
-    <PostComposer
-      v-model:title="title"
-      v-model:content="content"
-      v-model:code="code"
-      v-model:selectedTags="selectedTags"
-      :tags="tags"
-      @submit="createPost"
-    />
+    <Teleport to="body">
+      <div v-if="composerOpen" class="modal-backdrop" @click.self="composerOpen = false">
+        <div class="modal">
+          <div class="modal-header">
+            <h2>New post</h2>
+            <button class="btn ghost" type="button" @click="composerOpen = false">
+              Close
+            </button>
+          </div>
+          <PostComposer
+            v-model:title="title"
+            v-model:content="content"
+            v-model:code="code"
+            v-model:selectedTags="selectedTags"
+            :tags="tags"
+            @submit="submitPost"
+          />
+        </div>
+      </div>
+    </Teleport>
     <div class="divider"></div>
     <div v-if="canModerate">
    <h2>New subtopic</h2>
-  <button type="button" @click="subtopicModal=!subtopicModal">+</button> 
-<form v-if="subtopicModal" class="stack" @submit.prevent="createSubtopic">
-  <label class="label">
-    Name
-    <input v-model="subtopicName" required />
-  </label>
-  <label class="label">
-    Description
-    <textarea v-model="subtopicDescription" required></textarea>
-  </label>
-  <button class="btn" type="submit" >Create subtopic</button>
-</form>
+  <button type="button" class="btn" @click="subtopicModal = true">Add subtopic</button>
+  <Teleport to="body">
+    <div v-if="subtopicModal" class="modal-backdrop" @click.self="subtopicModal = false">
+      <div class="modal">
+        <div class="modal-header">
+          <h2>New subtopic</h2>
+          <button class="btn ghost" type="button" @click="subtopicModal = false">
+            Close
+          </button>
+        </div>
+        <form class="stack" @submit.prevent="createSubtopic">
+          <label class="label">
+            Name
+            <input v-model="subtopicName" required />
+          </label>
+          <label class="label">
+            Description
+            <textarea v-model="subtopicDescription" required></textarea>
+          </label>
+          <button class="btn" type="submit">Create subtopic</button>
+        </form>
+      </div>
+    </div>
+  </Teleport>
 </div>
 
 

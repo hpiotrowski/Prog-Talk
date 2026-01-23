@@ -58,7 +58,6 @@ function onSubmit() {
 </script>
 
 <template>
-  <h2>New post</h2>
   <form class="stack" @submit.prevent="onSubmit">
     <label class="label">
       Title
