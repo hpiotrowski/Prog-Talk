@@ -90,10 +90,18 @@ router.get('/:id', requireAuth, isApproved, async (req, res) => {
         if (!(await ensureTopicVisible(topic, req.user.id, res))) return;
         const likedBy = Array.isArray(topic.likedBy) ? topic.likedBy : [];
         const { likedBy: _ignored, ...rest } = topic;
+
+        const isBlocked = await TopicBlock.exists({
+            topicId: topic._id,
+            userId: req.user.id,
+            isActive: true
+        });
+
         res.json({
             ...rest,
             likesCount: likedBy.length,
             likedByMe: likedBy.some((id) => id.toString() === req.user.id),
+            isBlocked: !!isBlocked
         });
     } catch (error) {
         console.error('Error:', error);
@@ -128,6 +136,11 @@ router.post('/:parentId/create', requireAuth, isApproved, async (req, res) => {
             moderators.push(req.user.id);
         }
 
+        const nameExists = await Topic.findOne({ parentId: parentTopic._id, name: req.body.name });
+        if (nameExists) {
+            return res.status(409).json({ message: 'Topic with this name already exists in this section' });
+        }
+
         const topic = new Topic({
             creator: req.user.id,
             name: req.body.name,
@@ -152,6 +165,11 @@ router.post('/:parentId/create', requireAuth, isApproved, async (req, res) => {
 // Create root topic
 router.post('/create', requireAuth, isApproved, async (req, res) => {
     try {
+        const nameExists = await Topic.findOne({ parentId: null, name: req.body.name });
+        if (nameExists) {
+            return res.status(409).json({ message: 'Topic with this name already exists' });
+        }
+
         const topic = new Topic({
             creator: req.user.id,
             name: req.body.name,
@@ -204,7 +222,17 @@ router.patch('/:id', isMod, isApproved, async (req, res) => {
         }
         if (!(await ensureTopicVisible(topic, req.user.id, res))) return;
         const { name, description } = req.body;
-        if (name !== undefined) topic.name = name;
+        if (name !== undefined) {
+            const nameExists = await Topic.findOne({
+                parentId: topic.parentId,
+                name: name,
+                _id: { $ne: topic._id }
+            });
+            if (nameExists) {
+                return res.status(409).json({ message: 'Topic with this name already exists in this section' });
+            }
+            topic.name = name;
+        }
         if (description !== undefined) topic.description = description;
         await topic.save();
         res.json(topic);

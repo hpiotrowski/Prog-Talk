@@ -117,7 +117,7 @@ async function refresh() {
   error.value = ''
   try {
     await Promise.all([loadPending(), loadApprovedUsers(), loadTopics(), loadGlobalTags(), loadStats()])
-    // Optional: auto-mark read when refreshing? No, let user do it.
+    
   } catch (err) {
     error.value = err.response?.data?.message || err.response?.data?.error || err.message
   } finally {
@@ -136,7 +136,7 @@ function handleApproved(user) {
 
 onMounted(()=>{
   refresh();
-  // We still listen to refresh the lists, but notifications are handled globally in App.vue
+  
   socket.on('admin:registration', handleRegistration)
   socket.on('admin:registration-approved', handleApproved)
 })
@@ -152,16 +152,16 @@ onBeforeUnmount(()=>{
       <div>
         <h1>Admin panel</h1>
       </div>
-      <div>
+      <div class="flex gap-2">
         <button class="btn ghost" type="button" @click="state.markAllRead()" v-if="state.unreadCount > 0">Mark read ({{ state.unreadCount }})</button>
-        <button class="btn ghost ml-2" type="button" @click="refresh">Refresh</button>
+        <button class="btn ghost" type="button" @click="refresh">Refresh</button>
       </div>
     </div>
 
     <div v-if="state.notifications.length" class="section">
       <h3>System Notifications</h3>
       <div class="list">
-        <div v-for="note in state.notifications" :key="note.id" class="card" style="background:#eef; border-left:4px solid #aaf">
+        <div v-for="note in state.notifications" :key="note.id" class="status">
            <small>{{ note.time }}</small> <strong>{{ note.message }}</strong>
         </div>
       </div>

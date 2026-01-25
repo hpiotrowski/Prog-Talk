@@ -36,7 +36,8 @@ async function createSubtopic() {
     const sRes = await axios.get('/topics/all', { params: { parentId: topic.value._id } })
     subtopics.value = Array.isArray(sRes.data) ? sRes.data : []
   } catch (err) {
-    alert(err.response?.data?.error || err.message)
+    const msg = err.response?.data?.message || err.response?.data?.error || err.message
+    alert(msg)
   }
 }
 
@@ -285,7 +286,7 @@ async function submitPost() {
 
 
 
-async function updateTopic() {
+async function saveTopicChanges() {
   error.value = ''
   try {
     await axios.patch(`/topics/${topicId.value}`, {
@@ -296,6 +297,14 @@ async function updateTopic() {
     editMode.value = false
   } catch (err) {
     error.value = err.response?.data?.message || err.response?.data?.error || err.message
+  }
+}
+
+function toggleEditMode() {
+  editMode.value = !editMode.value
+  if (editMode.value && topic.value) {
+    editName.value = topic.value.name
+    editDescription.value = topic.value.description
   }
 }
 
@@ -414,26 +423,9 @@ watch(sort,()=>{
     />
 
     <div class="section">
-      <div class="flex justify-between items-center mb-4">
-         <h3 style="margin:0">Subtopics</h3>
-         <button v-if="canModerate && !showSubtopicForm" class="btn sm" @click="showSubtopicForm = true">
-           + New Subtopic
-         </button>
-      </div>
-      
-      <form v-if="showSubtopicForm" class="card mb-4 stack" @submit.prevent="createSubtopic" style="border-left: 4px solid var(--accent); background: #fff;">
-          <h4 style="margin:0">Create new subtopic</h4>
-          <div class="grid-form">
-            <input v-model="newSubtopicName" placeholder="Name" required class="input">
-            <input v-model="newSubtopicDesc" placeholder="Description" required class="input">
-          </div>
-          <div class="flex gap-2 justify-end">
-            <button class="btn ghost sm" type="button" @click="showSubtopicForm = false">Cancel</button>
-            <button class="btn sm" type="submit">Create</button>
-          </div>
-      </form>
+      <h3 class="mb-4">Subtopics</h3>
 
-      <div v-if="subtopics.length > 0" class="subtopic-grid">
+      <div class="subtopic-grid">
         <RouterLink 
           v-for="sub in subtopics" 
           :key="sub._id" 
@@ -441,19 +433,54 @@ watch(sort,()=>{
           class="subtopic-card"
         >
            <div class="icon">
-             
              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="opacity:0.5"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
            </div>
            <div class="content">
              <div class="name">{{ sub.name }}</div>
-             
            </div>
         </RouterLink>
+        
+     
+        <button 
+          v-if="canModerate" 
+          class="subtopic-card add-new" 
+          @click="showSubtopicForm = true"
+          title="Create new subtopic"
+        >
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+        </button>
       </div>
-      <div v-else-if="!showSubtopicForm" class="muted text-center py-4" style="border: 2px dashed var(--line); border-radius: 12px;">
+
+      <div v-if="subtopics.length === 0 && !canModerate" class="muted">
         No subtopics here.
       </div>
     </div>
+    
+  
+    <Teleport to="body">
+      <div v-if="showSubtopicForm" class="modal-backdrop" @click.self="showSubtopicForm = false">
+        <div class="modal">
+          <div class="modal-header">
+            <h2>Create Subtopic</h2>
+            <button class="btn ghost" @click="showSubtopicForm = false">Close</button>
+          </div>
+          <form class="stack" @submit.prevent="createSubtopic">
+            <label class="label">
+              Name
+              <input v-model="newSubtopicName" required />
+            </label>
+            <label class="label">
+              Description
+              <textarea v-model="newSubtopicDesc" required></textarea>
+            </label>
+            <div class="flex gap-2 justify-end">
+               <button class="btn ghost" type="button" @click="showSubtopicForm = false">Cancel</button>
+               <button class="btn" type="submit">Create</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </Teleport>
     <div class="divider"></div>
 
     <ModerationPanel
@@ -486,8 +513,9 @@ watch(sort,()=>{
       <button class="btn ghost" type="button" @click="toggleTopicLike">
         {{ topic?.likedByMe ? 'Unlike' : 'Like' }} ({{ topic?.likesCount ?? 0 }})
       </button>
-      <button v-if="!topic?.isClosed" class="btn" type="button" @click="composerOpen = true">New post</button>
-      <div v-else class="status warning inline">Topic is closed</div>
+      <div v-if="topic?.isClosed" class="status warning inline">Topic is closed</div>
+      <div v-else-if="topic?.isBlocked" class="status error inline">You are blocked</div>
+      <button v-else class="btn" type="button" @click="composerOpen = true">New post</button>
     </div>
 
     <PostList
