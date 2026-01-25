@@ -53,6 +53,9 @@ function getPostTitle(id) {
   <div v-else class="list">
     <article v-for="post in posts" :key="post._id" class="card" :id="'post-' + post._id">
       <h3>{{ post.title }}</h3>
+      <div v-if="post.authorId?.username" class="muted text-sm mb-2" style="font-size: 0.85em;">
+        by {{ post.authorId.username }} &bull; {{ new Date(post.createdAt).toLocaleDateString() }}
+      </div>
       <p class="muted">{{ post.content }}</p>
       <pre v-if="post.code"><code>{{ post.code }}</code></pre>
       <div v-if="post.tags && post.tags.length" class="muted">

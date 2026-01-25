@@ -39,6 +39,7 @@ router.get('/topic/:id', requireAuth, isApproved, async (req, res) => {
                 .skip((pageNum - 1) * limitNum)
                 .limit(limitNum)
                 .populate('linkedPostIds', 'title')
+                .populate('authorId', 'username')
                 .lean(),
             Post.countDocuments(filter),
         ]);

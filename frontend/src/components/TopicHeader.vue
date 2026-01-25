@@ -55,7 +55,10 @@ function onSave() {
         </RouterLink>
       </div>
       <h1>{{ topic?.name || 'Topic' }}</h1>
-      <p class="muted">{{ topic?.description || 'No description.' }}</p>
+      <p class="muted">
+        {{ topic?.description || 'No description.' }}
+        <span v-if="topic?.creator?.username"> &bull; Created by {{ topic.creator.username }}</span>
+      </p>
     </div>
     <div class="stack">
       <button

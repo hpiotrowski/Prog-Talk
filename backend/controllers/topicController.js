@@ -35,7 +35,10 @@ function ensureTopicOpen(topic, res) {
 router.get("/all", requireAuth, isApproved, async (req, res) => {
     try {
         const admin = await isAdminUser(req.user.id);
-        const filter = admin ? {} : { isHidden: false };
+        const filter = {};
+        if (!admin) {
+            filter.isHidden = false;
+        }
 
         if (req.query.q) {
             const regex = new RegExp(req.query.q, 'i');
@@ -43,6 +46,12 @@ router.get("/all", requireAuth, isApproved, async (req, res) => {
                 { name: { $regex: regex } },
                 { description: { $regex: regex } }
             ];
+        } else {
+            if (req.query.parentId) {
+                filter.parentId = req.query.parentId;
+            } else {
+                filter.parentId = null;
+            }
         }
 
         const topics = await Topic.find(filter).lean();
@@ -71,7 +80,10 @@ router.get("/all", requireAuth, isApproved, async (req, res) => {
 // Get topic
 router.get('/:id', requireAuth, isApproved, async (req, res) => {
     try {
-        const topic = await Topic.findById(req.params.id).populate('parentId', 'name').lean();
+        const topic = await Topic.findById(req.params.id)
+            .populate('parentId', 'name')
+            .populate('creator', 'username')
+            .lean();
         if (!topic) {
             return res.status(404).json({ message: 'Topic not found' });
         }
