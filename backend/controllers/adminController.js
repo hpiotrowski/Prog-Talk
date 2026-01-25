@@ -28,10 +28,10 @@ router.post('/registrations/:id/approve', isAdmin, isApproved, async (req, res) 
         user.approvedAt = new Date();
         user.approvedBy = req.user.id;
         await user.save();
-        const io=req.app.get('io')
-        if(io){
+        const io = req.app.get('io')
+        if (io) {
             io.to('admins').emit('admin:registration-approved')
-               
+
         }
         res.json({ message: 'User approved' });
     } catch (error) {
@@ -58,7 +58,7 @@ router.post('/registrations/:id/reject', isAdmin, isApproved, async (req, res) =
 
 router.post('/users/:id/ban', isAdmin, isApproved, async (req, res) => {
     try {
-        const { reason } = req.body;
+        const { reason } = req.body || {};
         const user = await User.findById(req.params.id);
         if (!user) {
             return res.status(404).json({ message: 'User not found' });

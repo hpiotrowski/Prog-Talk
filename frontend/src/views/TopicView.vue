@@ -433,7 +433,8 @@ watch(sort,()=>{
       <button class="btn ghost" type="button" @click="toggleTopicLike">
         {{ topic?.likedByMe ? 'Unlike' : 'Like' }} ({{ topic?.likesCount ?? 0 }})
       </button>
-      <button class="btn" type="button" @click="composerOpen = true">New post</button>
+      <button v-if="!topic?.isClosed" class="btn" type="button" @click="composerOpen = true">New post</button>
+      <div v-else class="status warning inline">Topic is closed</div>
     </div>
 
     <PostList
@@ -441,6 +442,7 @@ watch(sort,()=>{
       :loading="loading"
       :error="error"
       :tags="tags"
+      :is-closed="topic?.isClosed"
       @toggle-like="togglePostLike"
       @delete-post="deletePost"
       @navigate-to-post="navigateToPost"

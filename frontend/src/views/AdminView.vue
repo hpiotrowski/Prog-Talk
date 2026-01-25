@@ -55,13 +55,29 @@ async function reject(id) {
 }
 
 async function banUser(id) {
-  await axios.post(`/admin/users/${id}/ban`)
-  await loadApprovedUsers()
+  loading.value = true;
+  try {
+    await axios.post(`/admin/users/${id}/ban`, {})
+    await loadApprovedUsers()
+  } catch (err) {
+    console.error('Ban error:', err)
+    error.value = err.response?.data?.message || err.message
+  } finally {
+    loading.value = false;
+  }
 }
 
 async function unbanUser(id) {
-  await axios.post(`/admin/users/${id}/unban`)
-  await loadApprovedUsers()
+  loading.value = true;
+  try {
+    await axios.post(`/admin/users/${id}/unban`, {})
+    await loadApprovedUsers()
+  } catch (err) {
+      console.error('Unban error:', err)
+      error.value = err.response?.data?.message || err.message
+  } finally {
+      loading.value = false;
+  }
 }
 
 async function hideTopic(id) {

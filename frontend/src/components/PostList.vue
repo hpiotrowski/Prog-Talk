@@ -16,6 +16,10 @@ const props = defineProps({
     type: Array,
     default: () => [],
   },
+  isClosed: {
+    type: Boolean,
+    default: false,
+  },
 })
 
 const emit = defineEmits(['toggle-like','delete-post', 'navigate-to-post', 'reply-to-post'])
@@ -64,7 +68,7 @@ function getPostTitle(id) {
         <button class="btn ghost" type="button" @click="toggleLike(post)">
           {{ post.likedByMe ? 'Unlike' : 'Like' }} ({{ post.likesCount ?? 0 }})
         </button>
-        <button class="btn ghost" type="button" @click="$emit('reply-to-post', post)">Reply</button>
+        <button class="btn ghost" type="button" :disabled="isClosed" @click="$emit('reply-to-post', post)">Reply</button>
         <button @click="deletePost(post)">Delete Post</button>
       </div>
     </article>

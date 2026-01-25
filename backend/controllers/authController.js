@@ -9,33 +9,33 @@ const bcrypt = require('bcryptjs');
 
 // Registration
 router.post('/register', async (req, res) => {
-    const { username, email, password,confirmPassword} = req.body;
-    const normalizedEmail=String(email || '').toLowerCase().trim();
-    
-    const emailRegex=/^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$/;
+    const { username, email, password, confirmPassword } = req.body;
+    const normalizedEmail = String(email || '').toLowerCase().trim();
+
+    const emailRegex = /^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$/;
     if (!username || !normalizedEmail || !password || !confirmPassword) {
         return res.status(400).json({ message: 'username, email, and password are required' });
     }
-    
+
     if (!emailRegex.test(normalizedEmail)) {
         return res.status(400).json({ message: 'Invalid email format' });
-      }
-    if(password!==confirmPassword)return res.status(400).json({message:"passwords dont match"})
-    
-        
-    
+    }
+    if (password !== confirmPassword) return res.status(400).json({ message: "passwords dont match" })
+
+
+
 
 
 
     try {
-        const userCheck = await User.findOne({ email:normalizedEmail});
-        if(userCheck)return res.status(409).json({message:"email already registered"})
+        const userCheck = await User.findOne({ email: normalizedEmail });
+        if (userCheck) return res.status(409).json({ message: "email already registered" })
         const hash = await bcrypt.hash(password, 10);
-        
-        const user = new User({ username, email:normalizedEmail, password: hash });
+
+        const user = new User({ username, email: normalizedEmail, password: hash });
         await user.save();
-        const io=req.app.get('io')
-        if(io){
+        const io = req.app.get('io')
+        if (io) {
             io.to('admins').emit('admin:registration')
         }
         res.status(201).json({ id: user.id, username: user.username, email: user.email });
@@ -46,14 +46,14 @@ router.post('/register', async (req, res) => {
 });
 
 
-passport.use(new LocalStrategy({ usernameField: 'email' },async (email, password, done) => {
+passport.use(new LocalStrategy({ usernameField: 'email' }, async (email, password, done) => {
 
 
     try {
 
-     const normalizedEmail = String(email || '').toLowerCase().trim()
-   
-        const user = await User.findOne({ email:normalizedEmail});
+        const normalizedEmail = String(email || '').toLowerCase().trim()
+
+        const user = await User.findOne({ email: normalizedEmail });
         if (!user) {
             return done(null, false, { message: 'Invalid email or password' });
         }
@@ -78,21 +78,31 @@ passport.deserializeUser((user, cb) => {
 });
 
 
-router.post('/login',
-    passport.authenticate('local'),
-    (req, res) => {
-        const safeUser = {
-          id: req.user.id,
-          username: req.user.username,
-          email: req.user.email,
-          role: req.user.role,
-          registrationStatus: req.user.registrationStatus,
-          isActive: req.user.isActive,
-          isBanned: req.user.isBanned,
-        };
-        res.json({ message: 'Logged in', user: safeUser });
-      }
-);
+router.post('/login', (req, res, next) => {
+    passport.authenticate('local', (err, user, info) => {
+        if (err) {
+            return next(err);
+        }
+        if (!user) {
+            return res.status(401).json({ message: info?.message || 'Invalid email or password' });
+        }
+        req.logIn(user, (err) => {
+            if (err) {
+                return next(err);
+            }
+            const safeUser = {
+                id: req.user.id,
+                username: req.user.username,
+                email: req.user.email,
+                role: req.user.role,
+                registrationStatus: req.user.registrationStatus,
+                isActive: req.user.isActive,
+                isBanned: req.user.isBanned,
+            };
+            res.json({ message: 'Logged in', user: safeUser });
+        });
+    })(req, res, next);
+});
 
 
 router.post('/logout', (req, res, next) => {
@@ -126,6 +136,6 @@ router.get('/me', async (req, res) => {
         res.status(500).json({ message: 'Server error' });
     }
 })
-  
+
 
 module.exports = router;
