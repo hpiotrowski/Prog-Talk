@@ -32,10 +32,19 @@ function ensureTopicOpen(topic, res) {
 }
 
 
-router.get("/all", requireAuth, isApproved, async(req,res)=>{
-    try{
+router.get("/all", requireAuth, isApproved, async (req, res) => {
+    try {
         const admin = await isAdminUser(req.user.id);
         const filter = admin ? {} : { isHidden: false };
+
+        if (req.query.q) {
+            const regex = new RegExp(req.query.q, 'i');
+            filter.$or = [
+                { name: { $regex: regex } },
+                { description: { $regex: regex } }
+            ];
+        }
+
         const topics = await Topic.find(filter).lean();
         const userId = req.user.id;
         const items = topics.map((topic) => {
@@ -51,7 +60,7 @@ router.get("/all", requireAuth, isApproved, async(req,res)=>{
 
 
 
-    }catch(error){
+    } catch (error) {
         console.log
         res.status(500).json({ error: "Server error" })
     }
@@ -60,9 +69,9 @@ router.get("/all", requireAuth, isApproved, async(req,res)=>{
 
 
 // Get topic
-router.get('/:id', requireAuth, isApproved, async (req, res) => {  
+router.get('/:id', requireAuth, isApproved, async (req, res) => {
     try {
-        const topic = await Topic.findById(req.params.id).lean();  
+        const topic = await Topic.findById(req.params.id).populate('parentId', 'name').lean();
         if (!topic) {
             return res.status(404).json({ message: 'Topic not found' });
         }
@@ -82,11 +91,11 @@ router.get('/:id', requireAuth, isApproved, async (req, res) => {
 // Create topic
 router.post('/:parentId/create', requireAuth, isApproved, async (req, res) => {
     try {
-        if(!req.body.name || !req.body.description){
+        if (!req.body.name || !req.body.description) {
             return res.status(400).json({ error: 'name and description are required' });
         }
         const parentTopic = await Topic.findById(req.params.parentId);
-        
+
         if (!parentTopic) {
             return res.status(404).json({ error: 'Parent topic not found' });
         }
@@ -100,13 +109,13 @@ router.post('/:parentId/create', requireAuth, isApproved, async (req, res) => {
         if (!canModerate) {
             return res.status(403).json({ error: 'You are not a moderator of the parent topic' });
         }
-        
+
         const ancestors = [...parentTopic.ancestors, parentTopic._id];
         const moderators = [...parentTopic.moderators];
         if (!moderators.find((id) => id.toString() === req.user.id)) {
             moderators.push(req.user.id);
         }
-        
+
         const topic = new Topic({
             creator: req.user.id,
             name: req.body.name,
@@ -118,10 +127,10 @@ router.post('/:parentId/create', requireAuth, isApproved, async (req, res) => {
             isClosed: false,
             isHidden: false
         });
-        
+
         await topic.save();
         res.status(201).json(topic);
-        
+
     } catch (error) {
         console.error('Error:', error);
         res.status(500).json({ error: 'Failed to create topic' });
@@ -135,16 +144,16 @@ router.post('/create', requireAuth, isApproved, async (req, res) => {
             creator: req.user.id,
             name: req.body.name,
             description: req.body.description,
-            parentId: null,  
+            parentId: null,
             moderators: [req.user.id],
             mainModerator: req.user.id,
             isClosed: false,
             isHidden: false
         });
-        
+
         await topic.save();
         res.status(201).json(topic);
-        
+
     } catch (error) {
         console.error('Error:', error);
         res.status(500).json({ error: 'Failed to create topic' });
@@ -562,13 +571,13 @@ router.post('/:id/state', requireAuth, isApproved, async (req, res) => {
 });
 
 
-router.delete('/:id',isAdmin,async(req,res)=>{
-    try{
-        const topic=await Topic.findById(req.params.id)
-        if(!topic){return res.status(404).json({message:'Topic not found'})}
+router.delete('/:id', isAdmin, async (req, res) => {
+    try {
+        const topic = await Topic.findById(req.params.id)
+        if (!topic) { return res.status(404).json({ message: 'Topic not found' }) }
         await topic.deleteOne()
-        res.json({message:'Topic deleted'})
-    }catch(error){
+        res.json({ message: 'Topic deleted' })
+    } catch (error) {
         console.error('Error:', error);
         res.status(500).json({ error: 'Server error' });
     }
@@ -576,20 +585,20 @@ router.delete('/:id',isAdmin,async(req,res)=>{
 
 router.get('/:id/can-moderate', requireAuth, isApproved, async (req, res) => {
     try {
-      const topic = await Topic.findById(req.params.id).select('ancestors');
-      if (!topic) return res.status(404).json({ message: 'Topic not found' });
-  
-      const canModerate = await Topic.exists({
-        _id: { $in: [topic._id, ...topic.ancestors] },
-        moderators: req.user.id,
-      });
-  
-      res.json({ canModerate: !!canModerate });//zmiana na bool z obiektu mongo
+        const topic = await Topic.findById(req.params.id).select('ancestors');
+        if (!topic) return res.status(404).json({ message: 'Topic not found' });
+
+        const canModerate = await Topic.exists({
+            _id: { $in: [topic._id, ...topic.ancestors] },
+            moderators: req.user.id,
+        });
+
+        res.json({ canModerate: !!canModerate });//zmiana na bool z obiektu mongo
     } catch (err) {
-      console.error('Error:', err);
-      res.status(500).json({ error: 'Server error' });
+        console.error('Error:', err);
+        res.status(500).json({ error: 'Server error' });
     }
-  });
-  
+});
+
 
 module.exports = router;

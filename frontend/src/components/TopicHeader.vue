@@ -49,6 +49,11 @@ function onSave() {
 <template>
   <div class="topic-header">
     <div>
+      <div v-if="topic?.parentId" class="mb-2">
+        <RouterLink :to="`/topics/${topic.parentId._id}`" class="text-sm">
+          &uarr; Parent: {{ topic.parentId.name }}
+        </RouterLink>
+      </div>
       <h1>{{ topic?.name || 'Topic' }}</h1>
       <p class="muted">{{ topic?.description || 'No description.' }}</p>
     </div>

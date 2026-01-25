@@ -7,6 +7,7 @@ const error = ref('')
 const topicName=ref("")
 const topicDescription=ref("")
 const modalActive=ref(false)
+const searchQuery = ref('')
 
 async function toggleTopicLike(topic) {
   if (!topic?._id) return
@@ -23,7 +24,9 @@ async function loadTopics() {
   loading.value = true
   error.value = ''
   try {
-    const { data } = await axios.get('/topics/all')
+    const { data } = await axios.get('/topics/all', {
+      params: { q: searchQuery.value }
+    })
     topics.value = Array.isArray(data) ? data : []
   } catch (err) {
     error.value = err.response?.data?.message || err.response?.data?.error || err.message
@@ -57,7 +60,15 @@ onMounted(loadTopics)
   <div class="panel">
     <h1>Topics</h1>
     
-
+    <div class="flex gap-2 mb-4">
+      <input 
+        v-model="searchQuery" 
+        placeholder="Search topics..." 
+        class="input flex-1"
+        @keyup.enter="loadTopics"
+      />
+      <button class="btn" @click="loadTopics">Search</button>
+    </div>
     <div v-if="loading" class="muted">Loading...</div>
     <div v-else-if="error" class="status error">{{ error }}</div>
     <div v-else-if="topics.length === 0" class="muted">No topics yet.</div>
