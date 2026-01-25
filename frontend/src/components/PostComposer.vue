@@ -22,6 +22,14 @@ const props = defineProps({
     type: Array,
     default: () => [],
   },
+  linkedPostIds: {
+    type: Array,
+    default: () => [],
+  },
+  posts: {
+    type: Array,
+    default: ()=>[]
+  }
 })
 
 const emit = defineEmits([
@@ -29,6 +37,7 @@ const emit = defineEmits([
   'update:content',
   'update:code',
   'update:selectedTags',
+  'update:linkedPostIds',
   'submit',
 ])
 
@@ -50,6 +59,11 @@ const codeModel = computed({
 const selectedTagsModel = computed({
   get: () => props.selectedTags,
   set: (value) => emit('update:selectedTags', value),
+})
+
+const linkedPostIdsModel = computed({
+  get: () => props.linkedPostIds,
+  set: (value) => emit('update:linkedPostIds', value),
 })
 
 function onSubmit() {
@@ -80,6 +94,17 @@ function onSubmit() {
       </select>
     </label>
     <div v-else class="muted">No tags available.</div>
+
+    <label v-if="posts.length" class="label">
+      Link Posts
+      <select v-model="linkedPostIdsModel" multiple>
+        <option v-for="post in posts" :key="post._id" :value="post._id">
+           {{ post.title }}
+        </option>
+      </select>
+    </label>
+    <div v-else class="muted">No posts available to link.</div>
+
     <button class="btn" type="submit">Publish</button>
   </form>
 </template>

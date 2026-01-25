@@ -14,9 +14,9 @@ async function isAdminUser(userId) {
 
 router.get('/topic/:id', requireAuth, isApproved, async (req, res) => {
     const { page = '1', limit = '20' } = req.query;
-    const order=req.query.sort
-    let createdAtSort=-1
-    if(order==='latest'){createdAtSort=-1}else if(order==='oldest'){createdAtSort=1}
+    const order = req.query.sort
+    let createdAtSort = -1
+    if (order === 'latest') { createdAtSort = -1 } else if (order === 'oldest') { createdAtSort = 1 }
     const pageNum = Math.max(parseInt(page, 10) || 1, 1);
     const limitNum = Math.min(Math.max(parseInt(limit, 10) || 20, 1), 100);
 
@@ -38,6 +38,7 @@ router.get('/topic/:id', requireAuth, isApproved, async (req, res) => {
                 .sort({ createdAt: createdAtSort })
                 .skip((pageNum - 1) * limitNum)
                 .limit(limitNum)
+                .populate('linkedPostIds', 'title')
                 .lean(),
             Post.countDocuments(filter),
         ]);
@@ -56,6 +57,77 @@ router.get('/topic/:id', requireAuth, isApproved, async (req, res) => {
         res.json({ items: mappedItems, page: pageNum, limit: limitNum, total });
     } catch (error) {
         console.error('Error:', error);
+        res.status(500).json({ error: 'Server error' });
+    }
+});
+
+router.get('/topic/:id/all', requireAuth, isApproved, async (req, res) => {
+    try {
+        const topic = await Topic.findById(req.params.id).select('isHidden');
+        if (!topic) {
+            return res.status(404).json({ message: 'Topic not found' });
+        }
+        if (topic.isHidden) {
+            const admin = await isAdminUser(req.user.id);
+            if (!admin) {
+                return res.status(403).json({ message: 'Topic is hidden' });
+            }
+        }
+        const posts = await Post.find({ topicId: req.params.id, isDeleted: false })
+            .select('title')
+            .sort({ createdAt: -1 })
+            .lean();
+        res.json(posts);
+    } catch (error) {
+        console.error('Error fetching all posts:', error);
+        res.status(500).json({ error: 'Server error' });
+    }
+});
+
+router.get('/topic/:topicId/post/:postId/page', requireAuth, isApproved, async (req, res) => {
+    const { limit = '20', sort = 'latest' } = req.query;
+    const limitNum = Math.min(Math.max(parseInt(limit, 10) || 20, 1), 100);
+
+    try {
+        const post = await Post.findById(req.params.postId);
+        if (!post || post.isDeleted) {
+            return res.status(404).json({ message: 'Post not found' });
+        }
+
+
+        if (post.topicId.toString() !== req.params.topicId) {
+            return res.status(400).json({ message: 'Post does not belong to this topic' });
+        }
+
+        const topic = await Topic.findById(req.params.topicId).select('isHidden');
+        if (topic && topic.isHidden) {
+            const admin = await isAdminUser(req.user.id);
+            if (!admin) {
+                return res.status(403).json({ message: 'Topic is hidden' });
+            }
+        }
+
+        const filter = { topicId: req.params.topicId, isDeleted: false };
+        let position = 0;
+
+        if (sort === 'latest') {
+            position = await Post.countDocuments({
+                ...filter,
+                createdAt: { $gt: post.createdAt }
+            });
+        } else {
+
+            position = await Post.countDocuments({
+                ...filter,
+                createdAt: { $lt: post.createdAt }
+            });
+        }
+
+        const page = Math.floor(position / limitNum) + 1;
+        res.json({ page });
+
+    } catch (err) {
+        console.error('Error calculating page:', err);
         res.status(500).json({ error: 'Server error' });
     }
 });
@@ -93,6 +165,10 @@ router.post('/topic/:id', requireAuth, isApproved, checkTopicBlock, async (req, 
 
         await post.save();
         res.status(201).json(post);
+        const io = req.app.get('io')
+        if (io) {
+            io.to(req.params.id).emit('postCreated', post)
+        }
     } catch (error) {
         console.error('Error:', error);
         res.status(500).json({ error: 'Failed to create post' });

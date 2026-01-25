@@ -1,7 +1,6 @@
 <script setup>
 import { onMounted, ref } from 'vue'
 import axios from 'axios'
-
 const topics = ref([])
 const loading = ref(false)
 const error = ref('')

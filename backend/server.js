@@ -45,6 +45,7 @@ app.set('io', io)
 
 io.on("connection", (socket) => {
   socket.on('join-admin', () => socket.join('admins'))
+  socket.on('join', (topicId) => socket.join(topicId))
 })
 
 if (!mongoURI) {

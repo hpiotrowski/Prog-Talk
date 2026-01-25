@@ -1,7 +1,8 @@
 <script setup>
-import { computed, ref, watch, nextTick } from 'vue'
+import { computed, ref, watch, nextTick, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {state} from '../state'
+import { socket } from '../socket'
 import axios from 'axios'
 import hljs from 'highlight.js'
 import 'highlight.js/styles/github.css'
@@ -24,6 +25,8 @@ const content = ref('')
 const code = ref('')
 const tags = ref([])
 const selectedTags = ref([])
+const linkedPostIds = ref([])
+const linkablePosts = ref([])
 const composerOpen = ref(false)
 
 const subtopicName=ref("")
@@ -209,6 +212,16 @@ async function loadPosts() {
     document.querySelectorAll('pre code').forEach((el) => {
       hljs.highlightElement(el)
     })
+    }
+  }
+
+
+async function loadLinkablePosts() {
+  try {
+    const { data } = await axios.get(`/posts/topic/${topicId.value}/all`)
+    linkablePosts.value = data || []
+  } catch (err) {
+    console.error('Failed to load linkable posts', err)
   }
 }
 
@@ -227,11 +240,13 @@ async function createPost() {
       content: content.value,
       code: code.value,
       tags: selectedTags.value,
+      linkedPostIds: linkedPostIds.value,
     })
     title.value = ''
     content.value = ''
     code.value = ''
     selectedTags.value = []
+    linkedPostIds.value = []
     await loadPosts()
     return true
   } catch (err) {
@@ -297,6 +312,49 @@ function changePage(direction) {
   loadPosts()
 }
 
+function handleReply(post) {
+  linkedPostIds.value = [post._id]
+  composerOpen.value = true
+}
+
+async function navigateToPost(postId) {
+  
+  const found = posts.value.find(p => p._id === postId)
+  if (found) {
+    scrollToPost(postId)
+  } else {
+    try {
+      const { data } = await axios.get(`/posts/topic/${topicId.value}/post/${postId}/page`, {
+        params: { sort: sort.value, limit: limit.value }
+      })
+      if (data.page) {
+        page.value = data.page
+        await loadPosts()
+      
+        await nextTick()
+        scrollToPost(postId)
+      }
+    } catch (err) {
+      console.error('Failed navigateToPost:', err)
+      const msg = err.response?.data?.message || err.message
+      error.value = `Could not find post location: ${msg}`
+    }
+  }
+}
+
+function scrollToPost(id) {
+  const el = document.getElementById('post-' + id)
+  if (el) {
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    el.style.transition = 'background-color 0.5s'
+    const originalBg = el.style.backgroundColor
+    el.style.backgroundColor = 'rgba(255, 255, 0, 0.2)'
+    setTimeout(() => {
+      el.style.backgroundColor = originalBg
+    }, 2000)
+  }
+}
+
 
 
 
@@ -308,11 +366,22 @@ watch(topicId, async (id) => {
   }
   await loadTopic()
   await loadPosts()
+  await loadLinkablePosts()
   await loadCanModerate()
   selectedTags.value = []
   await loadTags()
+  socket.connect()
+  socket.emit('join', topicId.value)
 
 }, { immediate: true })
+
+
+onMounted(()=>{
+  socket.on('postCreated', (post) => {
+    loadPosts()
+    loadLinkablePosts()
+  })
+})
 
 watch(sort,()=>{
   page.value=1;
@@ -374,6 +443,8 @@ watch(sort,()=>{
       :tags="tags"
       @toggle-like="togglePostLike"
       @delete-post="deletePost"
+      @navigate-to-post="navigateToPost"
+      @reply-to-post="handleReply"
     />
     <div>
       <button :disabled="page <=1" @click="changePage('prev')">Prev</button>
@@ -397,7 +468,9 @@ watch(sort,()=>{
             v-model:content="content"
             v-model:code="code"
             v-model:selectedTags="selectedTags"
+            v-model:linkedPostIds="linkedPostIds"
             :tags="tags"
+            :posts="linkablePosts"
             @submit="submitPost"
           />
         </div>
