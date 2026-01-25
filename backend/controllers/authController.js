@@ -36,7 +36,7 @@ router.post('/register', async (req, res) => {
         await user.save();
         const io = req.app.get('io')
         if (io) {
-            io.to('admins').emit('admin:registration')
+            io.to('admins').emit('admin:registration', { username: user.username, email: user.email })
         }
         res.status(201).json({ id: user.id, username: user.username, email: user.email });
     } catch (error) {

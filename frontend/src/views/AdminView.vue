@@ -2,6 +2,7 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import axios from 'axios'
 import { socket } from '../socket'
+import { state } from '../state'
 
 const pendingUsers = ref([])
 const approvedUsers = ref([])
@@ -11,7 +12,6 @@ const globalTagName = ref('')
 const stats = ref(null)
 const error = ref('')
 const loading = ref(false)
-
 
 
 async function loadPending() {
@@ -117,6 +117,7 @@ async function refresh() {
   error.value = ''
   try {
     await Promise.all([loadPending(), loadApprovedUsers(), loadTopics(), loadGlobalTags(), loadStats()])
+    // Optional: auto-mark read when refreshing? No, let user do it.
   } catch (err) {
     error.value = err.response?.data?.message || err.response?.data?.error || err.message
   } finally {
@@ -124,15 +125,24 @@ async function refresh() {
   }
 }
 
+function handleRegistration(user) {
+  refresh()
+}
+
+function handleApproved(user) {
+  refresh()
+}
+
+
 onMounted(()=>{
   refresh();
-  socket.on('admin:registration',refresh)
-  socket.on('admin:registration-approved',refresh)
+  // We still listen to refresh the lists, but notifications are handled globally in App.vue
+  socket.on('admin:registration', handleRegistration)
+  socket.on('admin:registration-approved', handleApproved)
 })
 onBeforeUnmount(()=>{
-  socket.off('admin:registration',refresh)
-  socket.off('admin:registration-approved',refresh)
-
+  socket.off('admin:registration', handleRegistration)
+  socket.off('admin:registration-approved', handleApproved)
 })
 </script>
 
@@ -141,10 +151,22 @@ onBeforeUnmount(()=>{
     <div class="topic-header">
       <div>
         <h1>Admin panel</h1>
-        
       </div>
-      <button class="btn ghost" type="button" @click="refresh">Refresh</button>
+      <div>
+        <button class="btn ghost" type="button" @click="state.markAllRead()" v-if="state.unreadCount > 0">Mark read ({{ state.unreadCount }})</button>
+        <button class="btn ghost ml-2" type="button" @click="refresh">Refresh</button>
+      </div>
     </div>
+
+    <div v-if="state.notifications.length" class="section">
+      <h3>System Notifications</h3>
+      <div class="list">
+        <div v-for="note in state.notifications" :key="note.id" class="card" style="background:#eef; border-left:4px solid #aaf">
+           <small>{{ note.time }}</small> <strong>{{ note.message }}</strong>
+        </div>
+      </div>
+    </div>
+    <div class="divider"></div>
 
     <div v-if="error" class="status error">{{ error }}</div>
 
