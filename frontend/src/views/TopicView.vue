@@ -114,8 +114,8 @@ const topicId = computed(() => route.params.id)
 
 async function loadChildren(){
   try{
-    const {data}=await axios.get('/topics/all')
-     topicChildren.value=data.filter(t => String(t.parentId)===String(topicId.value))
+    const {data}=await axios.get('/topics/all', { params: { parentId: topicId.value } })
+    topicChildren.value=Array.isArray(data) ? data : []
   }catch (err) {
     error.value = err.response?.data?.message || err.response?.data?.error || err.message
   }

@@ -7,6 +7,10 @@ import axios from 'axios'
 
 const router = useRouter()
 
+onBeforeMount(() => {
+  state.fetchUser()
+})
+
 const isAdmin = computed(() => state.user && state.user.role === 'admin')
 const isLoggedIn = computed(() => !!state.user)
 

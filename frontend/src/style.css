@@ -144,6 +144,11 @@ select:focus {
   box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
 }
 
+input[type="checkbox"],
+input[type="radio"] {
+  width: auto;
+}
+
 textarea {
   min-height: 120px;
   resize: vertical;

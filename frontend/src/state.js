@@ -1,4 +1,5 @@
 import { reactive, watch } from 'vue'
+import axios from 'axios'
 
 const savedNotifs = JSON.parse(localStorage.getItem('admin_notifications') || '[]')
 const savedUnread = parseInt(localStorage.getItem('admin_unread') || '0', 10)
@@ -8,6 +9,17 @@ export const state = reactive({
   ready: false,
   notifications: savedNotifs,
   unreadCount: savedUnread,
+
+  async fetchUser() {
+    try {
+      const { data } = await axios.get('/auth/me')
+      this.user = data?.user || null
+      this.ready = true
+    } catch (err) {
+      console.error('Failed to fetch user', err)
+      this.user = null
+    }
+  },
 
   addNotification(msg) {
     this.notifications.unshift({

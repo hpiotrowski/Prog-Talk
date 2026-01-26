@@ -122,12 +122,15 @@ router.post('/:parentId/create', requireAuth, isApproved, async (req, res) => {
         if (!(await ensureTopicVisible(parentTopic, req.user.id, res))) return;
         if (!ensureTopicOpen(parentTopic, res)) return;
 
-        const canModerate = await Topic.exists({
-            _id: { $in: [parentTopic._id, ...parentTopic.ancestors] },
-            moderators: req.user.id,
-        });
-        if (!canModerate) {
-            return res.status(403).json({ error: 'You are not a moderator of the parent topic' });
+        const admin = await isAdminUser(req.user.id);
+        if (!admin) {
+            const canModerate = await Topic.exists({
+                _id: { $in: [parentTopic._id, ...parentTopic.ancestors] },
+                moderators: req.user.id,
+            });
+            if (!canModerate) {
+                return res.status(403).json({ error: 'You are not a moderator of the parent topic' });
+            }
         }
 
         const ancestors = [...parentTopic.ancestors, parentTopic._id];
@@ -384,7 +387,7 @@ router.post('/:id/block', isMod, isApproved, async (req, res) => {
         if (!userId && !email) {
             return res.status(400).json({ message: 'email or userId is required' });
         }
-        const topic = await Topic.findById(req.params.id).select('isHidden');
+        const topic = await Topic.findById(req.params.id).select('isHidden moderators mainModerator ancestors');
         if (!topic) {
             return res.status(404).json({ message: 'Topic not found' });
         }
@@ -401,6 +404,40 @@ router.post('/:id/block', isMod, isApproved, async (req, res) => {
             return res.status(404).json({ message: 'User not found' });
         }
         const targetUserId = user._id;
+
+        // Hierarchy Checks
+        const requesterAdmin = await isAdminUser(req.user.id);
+        const targetAdmin = await isAdminUser(targetUserId);
+
+        if (targetAdmin) {
+            return res.status(403).json({ message: 'Cannot block an administrator' });
+        }
+
+        const isMainMod = topic.mainModerator && topic.mainModerator.toString() === req.user.id;
+        const isTargetMod = topic.moderators.some(id => id.toString() === targetUserId.toString());
+        const isTargetMain = topic.mainModerator && topic.mainModerator.toString() === targetUserId.toString();
+
+        if (isTargetMain && !requesterAdmin) {
+            return res.status(403).json({ message: 'Cannot block the main moderator' });
+        }
+
+        if (isTargetMod && !requesterAdmin && !isMainMod) {
+            return res.status(403).json({ message: 'Only the main moderator or admin can block other moderators' });
+        }
+
+        if (isTargetMod) {
+            const descendantTopics = await Topic.find({
+                ancestors: req.params.id,
+                mainModerator: { $ne: targetUserId },
+            }).select('_id').lean();
+            const topicIds = [req.params.id, ...descendantTopics.map((child) => child._id)];
+
+            await TopicModerator.deleteMany({ topicId: { $in: topicIds }, userId: targetUserId });
+            await Topic.updateMany(
+                { _id: { $in: topicIds }, mainModerator: { $ne: targetUserId } },
+                { $pull: { moderators: targetUserId } }
+            );
+        }
 
         const existing = await TopicBlock.findOne({
             topicId: req.params.id,
@@ -625,6 +662,9 @@ router.delete('/:id', isAdmin, async (req, res) => {
 
 router.get('/:id/can-moderate', requireAuth, isApproved, async (req, res) => {
     try {
+        const admin = await isAdminUser(req.user.id);
+        if (admin) return res.json({ canModerate: true });
+
         const topic = await Topic.findById(req.params.id).select('ancestors');
         if (!topic) return res.status(404).json({ message: 'Topic not found' });
 
