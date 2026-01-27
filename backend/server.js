@@ -45,8 +45,18 @@ const io = new Server(server, {
 app.set('io', io)
 
 io.on("connection", (socket) => {
-  socket.on('join-admin', () => socket.join('admins'))
-  socket.on('join', (topicId) => socket.join(topicId))
+  console.log('Socket connected:', socket.id);
+  socket.on('join-admin', () => {
+    socket.join('admins');
+    console.log('Socket joined admins:', socket.id);
+  });
+  socket.on('join', (topicId) => {
+    socket.join(topicId);
+    console.log('Socket joined topic:', topicId, socket.id);
+  });
+  socket.on('disconnect', () => {
+    console.log('Socket disconnected:', socket.id);
+  });
 })
 
 if (!mongoURI) {

@@ -1,6 +1,8 @@
 <script setup>
 import { onMounted, ref } from 'vue'
 import axios from 'axios'
+import { socket } from '../socket'
+
 const topics = ref([])
 const newestTopics = ref([])
 const loading = ref(false)
@@ -75,9 +77,14 @@ async function addTopic(){
   }
 }
 
-
-
-onMounted(loadTopics)
+onMounted(() => {
+  socket.connect()
+  loadTopics()
+  socket.on('rootTopicCreated', (newTopic) => {
+    topics.value.unshift(newTopic)
+    newestTopics.value.unshift(newTopic)
+  })
+})
 </script>
 
 <template>

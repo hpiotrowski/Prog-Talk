@@ -203,6 +203,17 @@ router.post('/:parentId/create', requireAuth, isApproved, async (req, res) => {
         });
 
         await topic.save();
+
+
+        const io = req.app.get('io');
+        if (io) {
+            io.to(parentId).emit('topicCreated', {
+                _id: topic._id,
+                name: topic.name,
+                parentId: topic.parentId,
+            });
+        }
+
         res.status(201).json(topic);
 
     } catch (error) {
@@ -231,6 +242,16 @@ router.post('/create', requireAuth, isApproved, async (req, res) => {
         });
 
         await topic.save();
+
+
+        const io = req.app.get('io');
+        if (io) {
+            io.emit('rootTopicCreated', {
+                _id: topic._id,
+                name: topic.name,
+            });
+        }
+
         res.status(201).json(topic);
 
     } catch (error) {

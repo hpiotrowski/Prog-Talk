@@ -292,6 +292,15 @@ router.post('/:id/like', requireAuth, isApproved, async (req, res) => {
         }
         await post.save();
 
+
+        const io = req.app.get('io');
+        if (io) {
+            io.to(post.topicId.toString()).emit('postLiked', {
+                postId: post._id,
+                likesCount: post.likes.length,
+            });
+        }
+
         res.json({ liked: !alreadyLiked, likesCount: post.likes.length });
     } catch (error) {
         console.error('Error:', error);

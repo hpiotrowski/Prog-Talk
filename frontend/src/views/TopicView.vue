@@ -437,6 +437,15 @@ onMounted(()=>{
     loadPosts()
     loadLinkablePosts()
   })
+  socket.on('postLiked', ({ postId, likesCount }) => {
+    const post = posts.value.find(p => p._id === postId)
+    if (post) post.likesCount = likesCount
+  })
+  socket.on('topicCreated', (newTopic) => {
+    if (newTopic.parentId === topicId.value) {
+      subtopics.value.push(newTopic)
+    }
+  })
 })
 
 watch(sort,()=>{
