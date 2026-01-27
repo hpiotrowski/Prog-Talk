@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const User = require('../schemas/User');
+const Notification = require('../schemas/Notification');
 const passport = require('passport');
 const LocalStrategy = require('passport-local').Strategy;
 const bcrypt = require('bcryptjs');
@@ -34,6 +35,18 @@ router.post('/register', async (req, res) => {
 
         const user = new User({ username, email: normalizedEmail, password: hash });
         await user.save();
+
+
+        const admins = await User.find({ role: 'admin' });
+        if (admins.length > 0) {
+            const notifs = admins.map(admin => ({
+                userId: admin._id,
+                type: 'registration',
+                message: `New registration request: ${user.username} (${user.email})`,
+            }));
+            await Notification.insertMany(notifs);
+        }
+
         const io = req.app.get('io')
         if (io) {
             io.to('admins').emit('admin:registration', { username: user.username, email: user.email })

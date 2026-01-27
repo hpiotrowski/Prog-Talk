@@ -5,6 +5,7 @@ import TopicView from '../views/TopicView.vue'
 import WaitingView from '../views/WaitingView.vue'
 import AdminView from '../views/AdminView.vue'
 import SettingsView from '../views/SettingsView.vue'
+import BannedView from '../views/BannedView.vue'
 import { state } from '../state'
 
 
@@ -16,6 +17,7 @@ const routes = [
   { path: '/admin', component: AdminView, meta: { requiresApproved: true, requiresAdmin: true } },
   { path: '/waiting', component: WaitingView },
   { path: '/settings', component: SettingsView, meta: { requiresAuth: true } },
+  { path: '/banned', component: BannedView },
 
 ]
 
@@ -39,6 +41,11 @@ function waitForReady() {
 router.beforeEach(async (to) => {
   await waitForReady()
 
+
+  if (state.user && state.user.isBanned && to.path !== '/banned') {
+    return '/banned'
+  }
+
   if (to.meta.requiresApproved) {
     if (!state.user) return '/login'
     const approved = state.user.isActive && state.user.registrationStatus === 'approved'
@@ -52,9 +59,10 @@ router.beforeEach(async (to) => {
   if (to.meta.requiresAuth) {
     if (!state.user) return '/login'
   }
-  
+
 
   return true
 })
 
 export default router
+

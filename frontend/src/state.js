@@ -1,46 +1,60 @@
 import { reactive, watch } from 'vue'
 import axios from 'axios'
 
-const savedNotifs = JSON.parse(localStorage.getItem('admin_notifications') || '[]')
-const savedUnread = parseInt(localStorage.getItem('admin_unread') || '0', 10)
 
 export const state = reactive({
   user: null,
   ready: false,
-  notifications: savedNotifs,
-  unreadCount: savedUnread,
+  notifications: [],
+  unreadCount: 0,
 
   async fetchUser() {
     try {
       const { data } = await axios.get('/auth/me')
       this.user = data?.user || null
-      this.ready = true
+      console.log('User fetched:', this.user?.email, 'role:', this.user?.role)
+      if (this.user) {
+        console.log('Calling fetchNotifications...')
+        await this.fetchNotifications()
+      }
     } catch (err) {
       console.error('Failed to fetch user', err)
       this.user = null
+    } finally {
+      this.ready = true
+    }
+  },
+
+  async fetchNotifications() {
+    if (!this.user) return
+    try {
+      const { data } = await axios.get('/notifications')
+      console.log('Fetched notifications:', data)
+      this.notifications = Array.isArray(data) ? data : []
+      this.unreadCount = this.notifications.filter(n => !n.isRead).length
+    } catch (err) {
+      console.error('Failed to fetch notifications', err)
     }
   },
 
   addNotification(msg) {
-    this.notifications.unshift({
-      id: Date.now() + Math.random(),
+    const notif = {
+      _id: Date.now(),
       message: msg,
-      time: new Date().toLocaleTimeString()
-    })
-    if (this.notifications.length > 20) {
-      this.notifications.pop()
+      isRead: false,
+      createdAt: new Date().toISOString()
     }
+    this.notifications.unshift(notif)
     this.unreadCount++
-    this.persist()
   },
 
-  markAllRead() {
+  async markAllRead() {
+    this.notifications.forEach(n => n.isRead = true)
     this.unreadCount = 0
-    this.persist()
-  },
-
-  persist() {
-    localStorage.setItem('admin_notifications', JSON.stringify(this.notifications))
-    localStorage.setItem('admin_unread', this.unreadCount.toString())
+    try {
+      await axios.post('/notifications/mark-all-read')
+    } catch (err) {
+      console.error('Failed mark all read', err)
+    }
   }
 })

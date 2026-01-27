@@ -1,4 +1,5 @@
 <script setup>
+import { state } from '../state'
 const props = defineProps({
   posts: {
     type: Array,
@@ -44,6 +45,14 @@ function getPostTitle(id) {
   const found = props.posts.find(p => p._id === id);
   return found ? found.title : 'Unknown Post';
 }
+
+function canDelete(post) {
+  if (!state.user) return false
+  if (state.user.role === 'admin') return true
+  const authorId = post.authorId?._id || post.authorId
+  const userId = state.user._id || state.user.id
+  return String(authorId) === String(userId)
+}
 </script>
 
 <template>
@@ -56,8 +65,9 @@ function getPostTitle(id) {
          <div>
             <div v-if="post.authorId?.username" class="text-sm muted">
               <strong>{{ post.authorId.username }}</strong> &bull; {{ new Date(post.createdAt).toLocaleDateString() }}
+              <span v-if="post.isDeleted" class="status error inline" style="margin-left:8px; padding: 2px 6px; font-size: 12px;">DELETED</span>
             </div>
-            <h3 class="mt-2" style="font-size: 18px;">{{ post.title }}</h3>
+            <h3 class="mt-2" style="font-size: 18px;" :style="{ opacity: post.isDeleted ? 0.6 : 1 }">{{ post.title }}</h3>
          </div>
       </div>
 
@@ -79,7 +89,7 @@ function getPostTitle(id) {
           {{ post.likedByMe ? 'Unlike' : 'Like' }} ({{ post.likesCount ?? 0 }})
         </button>
         <button class="btn ghost sm" type="button" :disabled="isClosed" @click="$emit('reply-to-post', post)">Reply</button>
-        <button class="btn ghost sm" style="color:var(--danger); border-color:var(--danger);" @click="deletePost(post)">Delete</button>
+        <button v-if="canDelete(post)" class="btn ghost sm" style="color:var(--danger); border-color:var(--danger);" @click="deletePost(post)">Delete</button>
       </div>
     </article>
   </div>

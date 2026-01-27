@@ -136,9 +136,20 @@ function onUnblock(email) {
           <h2>Moderators</h2>
           <div v-if="moderators.length === 0" class="muted">No moderators yet.</div>
           <div v-else class="list">
-            <div v-for="mod in moderators" :key="mod._id" class="card">
-              <div><strong>{{ mod.username }}</strong> — {{ mod.email }}</div>
-              <button class="btn ghost" type="button" @click="onDemote(mod._id)">Demote</button>
+            <div v-for="mod in moderators" :key="mod._id" class="card" :class="{ inherited: mod.isInherited }">
+              <div>
+                <strong>{{ mod.username }}</strong>
+                <span v-if="mod.isMainModerator" class="badge main">(Main)</span>
+                <span v-if="mod.isInherited" class="badge inherited">(inherited from {{ mod.inheritedFrom }})</span>
+                — {{ mod.email }}
+              </div>
+              <button 
+                v-if="!mod.isInherited" 
+                class="btn ghost" 
+                type="button" 
+                @click="onDemote(mod._id)"
+              >Demote</button>
+              <span v-else class="muted" style="font-size: 0.85em;">Cannot demote</span>
             </div>
           </div>
 
@@ -216,3 +227,23 @@ function onUnblock(email) {
     </div>
   </Teleport>
 </template>
+
+<style scoped>
+.badge {
+  margin-left: 6px;
+  font-size: 0.8em;
+  font-weight: 600;
+}
+.badge.main {
+  color: var(--accent, #3182ce);
+}
+.badge.inherited {
+  color: #718096;
+  font-weight: 400;
+  font-style: italic;
+}
+.card.inherited {
+  opacity: 0.7;
+  border-left: 3px solid #a0aec0;
+}
+</style>

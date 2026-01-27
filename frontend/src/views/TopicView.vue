@@ -54,6 +54,7 @@ const composerOpen = ref(false)
 
 
 const canModerate=ref(false)
+const isAdmin = computed(() => state.user?.role === 'admin')
 
 const editName=ref("")
 const editDescription=ref("")
@@ -75,6 +76,42 @@ const blocksView=ref(false)
 const page=ref(1)
 const limit=ref(5)
 const total=ref(0)
+
+async function closeTopic() {
+  try {
+    await axios.post(`/topics/${topicId.value}/close`)
+    await loadTopic()
+  } catch (err) {
+    error.value = err.response?.data?.message || err.message
+  }
+}
+
+async function openTopic() {
+  try {
+    await axios.post(`/topics/${topicId.value}/open`)
+    await loadTopic()
+  } catch (err) {
+    error.value = err.response?.data?.message || err.message
+  }
+}
+
+async function hideTopic() {
+  try {
+    await axios.post(`/topics/${topicId.value}/hide`)
+    await loadTopic()
+  } catch (err) {
+    error.value = err.response?.data?.message || err.message
+  }
+}
+
+async function unhideTopic() {
+  try {
+    await axios.post(`/topics/${topicId.value}/unhide`)
+    await loadTopic()
+  } catch (err) {
+    error.value = err.response?.data?.message || err.message
+  }
+}
 
 async function toggleTopicLike() {
   if (!topic.value?._id) return
@@ -501,6 +538,13 @@ watch(sort,()=>{
       @block="blockUser"
       @unblock="unblockUser"
     />
+
+    <div v-if="isAdmin" class="toolbar">
+      <button v-if="topic?.isClosed" class="btn ghost" @click="openTopic">Open Topic</button>
+      <button v-else class="btn ghost" @click="closeTopic">Close Topic</button>
+      <button v-if="topic?.isHidden" class="btn ghost" @click="unhideTopic">Unhide Topic</button>
+      <button v-else class="btn ghost" @click="hideTopic">Hide Topic</button>
+    </div>
 
     <div class="toolbar">
       <label class="label inline">

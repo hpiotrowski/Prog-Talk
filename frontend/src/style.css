@@ -347,6 +347,8 @@ pre {
 .modal {
   width: 100%;
   max-width: 600px;
+  max-height: 90vh;
+  overflow-y: auto;
   background: var(--bg-card);
   border-radius: 12px;
   padding: 24px;

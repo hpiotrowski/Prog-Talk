@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue'
 import axios from 'axios'
 const topics = ref([])
+const newestTopics = ref([])
 const loading = ref(false)
 const error = ref('')
 const topicName=ref("")
@@ -9,6 +10,8 @@ const topicDescription=ref("")
 const modalActive=ref(false)
 const modalError=ref("")
 const searchQuery = ref('')
+const page = ref(1)
+const totalPages = ref(1)
 
 async function toggleTopicLike(topic) {
   if (!topic?._id) return
@@ -21,14 +24,37 @@ async function toggleTopicLike(topic) {
   }
 }
 
-async function loadTopics() {
+async function loadTopics(p = 1) {
+  page.value = p
   loading.value = true
   error.value = ''
   try {
-    const { data } = await axios.get('/topics/all', {
-      params: { q: searchQuery.value }
-    })
-    topics.value = Array.isArray(data) ? data : []
+    if (searchQuery.value) {
+      const { data } = await axios.get('/topics/all', {
+        params: { q: searchQuery.value, page: p, limit: 5 }
+      })
+      if (data.items) {
+         topics.value = data.items
+         totalPages.value = data.pages
+      } else {
+         topics.value = Array.isArray(data) ? data : []
+         totalPages.value = 1
+      }
+      newestTopics.value = []
+    } else {
+      const [mainRes, newRes] = await Promise.all([
+        axios.get('/topics/all', { params: { page: p, limit: 5 } }),
+        axios.get('/topics/all', { params: { latest: true } })
+      ])
+      if (mainRes.data.items) {
+         topics.value = mainRes.data.items
+         totalPages.value = mainRes.data.pages
+      } else {
+         topics.value = Array.isArray(mainRes.data) ? mainRes.data : []
+         totalPages.value = 1
+      }
+      newestTopics.value = Array.isArray(newRes.data) ? newRes.data : []
+    }
   } catch (err) {
     error.value = err.response?.data?.message || err.response?.data?.error || err.message
   } finally {
@@ -71,20 +97,52 @@ onMounted(loadTopics)
       <button class="btn ghost" @click="loadTopics">Search</button>
     </div>
 
-    <div v-if="loading" class="muted">Loading...</div>
-    <div v-else-if="error" class="status error">{{ error }}</div>
-    <div v-else-if="topics.length === 0" class="muted">No topics yet.</div>
-    
-    <div v-else class="list">
-      <div v-for="topic in topics" :key="topic._id" class="card">
-        <div class="flex justify-between items-center">
-            <RouterLink :to="`/topics/${topic._id}`" class="block">
-              <h3 style="margin:0">{{ topic.name }}</h3>
-              <div class="muted text-sm">{{ topic.description }}</div>
-            </RouterLink>
-            <button class="btn ghost sm" type="button" @click.prevent="toggleTopicLike(topic)">
-                {{ topic.likedByMe ? 'Unlike' : 'Like' }} ({{ topic.likesCount ?? 0 }})
-            </button>
+    <div v-if="error" class="status error">{{ error }}</div>
+    <div v-if="loading && topics.length === 0 && newestTopics.length === 0" class="muted">Loading...</div>
+
+    <div :style="{ opacity: loading ? 0.5 : 1, transition: 'opacity 0.2s', pointerEvents: loading ? 'none' : 'auto' }">
+      <!-- Main Topics  -->
+      <div>
+        <h2 v-if="newestTopics.length > 0" class="mb-2">Main Topics</h2>
+        <div v-if="topics.length === 0" class="muted">No topics yet.</div>
+        <div v-else class="list">
+          <div v-for="topic in topics" :key="topic._id" class="card">
+            <div class="flex justify-between items-center">
+                <RouterLink :to="`/topics/${topic._id}`" class="block">
+                  <h3 style="margin:0">{{ topic.name }}</h3>
+                  <div class="muted text-sm">{{ topic.description }}</div>
+                </RouterLink>
+                <button class="btn ghost sm" type="button" @click.prevent="toggleTopicLike(topic)">
+                    {{ topic.likedByMe ? 'Unlike' : 'Like' }} ({{ topic.likesCount ?? 0 }})
+                </button>
+            </div>
+          </div>
+        </div>
+
+        <div v-if="totalPages > 1" class="flex justify-center gap-2 mt-4">
+             <button class="btn ghost" :disabled="page <= 1" @click="loadTopics(page - 1)">Previous</button>
+             <span class="muted flex items-center">Page {{ page }} of {{ totalPages }}</span>
+             <button class="btn ghost" :disabled="page >= totalPages" @click="loadTopics(page + 1)">Next</button>
+        </div>
+      </div>
+
+      <div v-if="newestTopics.length > 0 && topics.length > 0" class="divider"></div>
+
+      <!-- Newest Topics  -->
+      <div v-if="newestTopics.length > 0" class="mb-4">
+        <h2 class="mb-2">Newest Topics</h2>
+        <div class="list">
+          <div v-for="topic in newestTopics" :key="topic._id" class="card">
+            <div class="flex justify-between items-center">
+                <RouterLink :to="`/topics/${topic._id}`" class="block">
+                  <h3 style="margin:0">{{ topic.name }}</h3>
+                  <div class="muted text-sm">{{ topic.description }}</div>
+                </RouterLink>
+                <button class="btn ghost sm" type="button" @click.prevent="toggleTopicLike(topic)">
+                    {{ topic.likedByMe ? 'Unlike' : 'Like' }} ({{ topic.likesCount ?? 0 }})
+                </button>
+            </div>
+          </div>
         </div>
       </div>
     </div>

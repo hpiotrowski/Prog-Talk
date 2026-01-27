@@ -19,6 +19,7 @@ export default defineConfig({
       '/tags': { target: 'https://progtalk-backend:3000', secure: false },
       '/admin': { target: 'https://progtalk-backend:3000', secure: false },
       '/users': { target: 'https://progtalk-backend:3000', secure: false },
+      '/notifications': { target: 'https://progtalk-backend:3000', secure: false },
       '/socket.io': {
         target: 'https://progtalk-backend:3000',
         ws: true,

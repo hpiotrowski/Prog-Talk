@@ -25,14 +25,13 @@ router.get('/topic/:id', requireAuth, isApproved, async (req, res) => {
         if (!topic) {
             return res.status(404).json({ message: 'Topic not found' });
         }
-        if (topic.isHidden) {
-            const admin = await isAdminUser(req.user.id);
-            if (!admin) {
-                return res.status(403).json({ message: 'Topic is hidden' });
-            }
+        const admin = await isAdminUser(req.user.id);
+        if (topic.isHidden && !admin) {
+            return res.status(403).json({ message: 'Topic is hidden' });
         }
 
-        const filter = { topicId: req.params.id, isDeleted: false };
+        const filter = { topicId: req.params.id };
+        if (!admin) filter.isDeleted = false;
         const [items, total] = await Promise.all([
             Post.find(filter)
                 .sort({ createdAt: createdAtSort })
@@ -91,7 +90,8 @@ router.get('/topic/:topicId/post/:postId/page', requireAuth, isApproved, async (
 
     try {
         const post = await Post.findById(req.params.postId);
-        if (!post || post.isDeleted) {
+        const admin = await isAdminUser(req.user.id);
+        if (!post || (post.isDeleted && !admin)) {
             return res.status(404).json({ message: 'Post not found' });
         }
 
@@ -108,7 +108,8 @@ router.get('/topic/:topicId/post/:postId/page', requireAuth, isApproved, async (
             }
         }
 
-        const filter = { topicId: req.params.topicId, isDeleted: false };
+        const filter = { topicId: req.params.topicId };
+        if (!admin) filter.isDeleted = false;
         let position = 0;
 
         if (sort === 'latest') {
@@ -179,7 +180,8 @@ router.post('/topic/:id', requireAuth, isApproved, checkTopicBlock, async (req, 
 router.get('/:id', requireAuth, isApproved, async (req, res) => {
     try {
         const post = await Post.findById(req.params.id).lean();
-        if (!post || post.isDeleted) {
+        const admin = await isAdminUser(req.user.id);
+        if (!post || (post.isDeleted && !admin)) {
             return res.status(404).json({ message: 'Post not found' });
         }
         const topic = await Topic.findById(post.topicId).select('isHidden');
@@ -250,7 +252,8 @@ router.delete('/:id', requireAuth, isApproved, async (req, res) => {
             }
         }
 
-        if (post.authorId.toString() !== req.user.id) {
+        const admin = await isAdminUser(req.user.id);
+        if (post.authorId.toString() !== req.user.id && !admin) {
             return res.status(403).json({ message: 'Forbidden' });
         }
 

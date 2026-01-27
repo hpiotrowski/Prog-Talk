@@ -1,5 +1,5 @@
 <script setup>
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import axios from 'axios'
 import { socket } from '../socket'
 import { state } from '../state'
@@ -13,6 +13,16 @@ const stats = ref(null)
 const error = ref('')
 const loading = ref(false)
 
+// Pagination i search state
+const usersPage = ref(1)
+const usersTotal = ref(0)
+const usersSearch = ref('')
+const topicsPage = ref(1)
+const topicsTotal = ref(0)
+const limit = 5
+
+const usersTotalPages = computed(() => Math.max(1, Math.ceil(usersTotal.value / limit)))
+const topicsTotalPages = computed(() => Math.max(1, Math.ceil(topicsTotal.value / limit)))
 
 async function loadPending() {
   const { data } = await axios.get('/admin/registrations', {
@@ -22,15 +32,19 @@ async function loadPending() {
 }
 
 async function loadApprovedUsers() {
-  const { data } = await axios.get('/admin/registrations', {
-    params: { status: 'approved' },
-  })
+  const params = { status: 'approved', page: usersPage.value, limit }
+  if (usersSearch.value.trim()) params.q = usersSearch.value.trim()
+  const { data } = await axios.get('/admin/registrations', { params })
   approvedUsers.value = Array.isArray(data.users) ? data.users : []
+  usersTotal.value = data.total || 0
 }
 
 async function loadTopics() {
-  const { data } = await axios.get('/topics/all')
-  topics.value = Array.isArray(data) ? data : []
+  const { data } = await axios.get('/admin/topics', {
+    params: { page: topicsPage.value, limit },
+  })
+  topics.value = Array.isArray(data.topics) ? data.topics : []
+  topicsTotal.value = data.total || 0
 }
 
 async function loadGlobalTags() {
@@ -112,6 +126,23 @@ async function deleteGlobalTag(id) {
   await loadGlobalTags()
 }
 
+function changeUsersPage(dir) {
+  if (dir === 'next' && usersPage.value < usersTotalPages.value) usersPage.value++
+  else if (dir === 'prev' && usersPage.value > 1) usersPage.value--
+  loadApprovedUsers()
+}
+
+function searchUsers() {
+  usersPage.value = 1
+  loadApprovedUsers()
+}
+
+function changeTopicsPage(dir) {
+  if (dir === 'next' && topicsPage.value < topicsTotalPages.value) topicsPage.value++
+  else if (dir === 'prev' && topicsPage.value > 1) topicsPage.value--
+  loadTopics()
+}
+
 async function refresh() {
   loading.value = true
   error.value = ''
@@ -160,9 +191,9 @@ onBeforeUnmount(()=>{
 
     <div v-if="state.notifications.length" class="section">
       <h3>System Notifications</h3>
-      <div class="list">
-        <div v-for="note in state.notifications" :key="note.id" class="status">
-           <small>{{ note.time }}</small> <strong>{{ note.message }}</strong>
+      <div class="list" style="max-height: 300px; overflow-y: auto;">
+        <div v-for="note in state.notifications" :key="note._id" class="status">
+           <small>{{ note.createdAt ? new Date(note.createdAt).toLocaleString() : '' }}</small> <strong>{{ note.message }}</strong>
         </div>
       </div>
     </div>
@@ -188,7 +219,17 @@ onBeforeUnmount(()=>{
     <div class="divider"></div>
 
     <section class="section">
-      <h2>Users</h2>
+      <h2>Users ({{ usersTotal }})</h2>
+      <div class="toolbar mb-2">
+        <input 
+          v-model="usersSearch" 
+          placeholder="Search by username or email..." 
+          @keyup.enter="searchUsers"
+          style="flex:1; max-width: 300px;"
+        />
+        <button class="btn ghost sm" @click="searchUsers">Search</button>
+        <button v-if="usersSearch" class="btn ghost sm" @click="usersSearch = ''; searchUsers()">Clear</button>
+      </div>
       <div v-if="loading" class="muted">Loading...</div>
       <div v-else-if="approvedUsers.length === 0" class="muted">No approved users.</div>
       <div v-else class="list">
@@ -205,12 +246,17 @@ onBeforeUnmount(()=>{
           </div>
         </div>
       </div>
+      <div v-if="usersTotal > limit" class="toolbar mt-2">
+        <button class="btn ghost sm" :disabled="usersPage <= 1" @click="changeUsersPage('prev')">Prev</button>
+        <span class="muted">{{ usersPage }} / {{ usersTotalPages }}</span>
+        <button class="btn ghost sm" :disabled="usersPage >= usersTotalPages" @click="changeUsersPage('next')">Next</button>
+      </div>
     </section>
 
     <div class="divider"></div>
 
     <section class="section">
-      <h2>Topics</h2>
+      <h2>Topics ({{ topicsTotal }})</h2>
       <div v-if="loading" class="muted">Loading...</div>
       <div v-else-if="topics.length === 0" class="muted">No topics.</div>
       <div v-else class="list">
@@ -236,6 +282,11 @@ onBeforeUnmount(()=>{
             </button>
           </div>
         </div>
+      </div>
+      <div v-if="topicsTotal > limit" class="toolbar mt-2">
+        <button class="btn ghost sm" :disabled="topicsPage <= 1" @click="changeTopicsPage('prev')">Prev</button>
+        <span class="muted">{{ topicsPage }} / {{ topicsTotalPages }}</span>
+        <button class="btn ghost sm" :disabled="topicsPage >= topicsTotalPages" @click="changeTopicsPage('next')">Next</button>
       </div>
     </section>
 

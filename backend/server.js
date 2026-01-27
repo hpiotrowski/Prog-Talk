@@ -19,6 +19,7 @@ const users = require('./controllers/userController');
 const posts = require('./controllers/postController');
 const admin = require('./controllers/adminController');
 const tags = require('./controllers/tagController');
+const notifications = require('./controllers/notificationController');
 const { Server } = require("socket.io");
 
 let server;
@@ -98,6 +99,7 @@ app.use('/auth', auth);
 app.use('/posts', posts);
 app.use('/admin', admin);
 app.use('/tags', tags);
+app.use('/notifications', notifications);
 server.listen(port, () => {
   console.log(`Server is running on port ${port}`);
 });
