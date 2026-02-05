@@ -42,6 +42,10 @@ const props = defineProps({
     type: Array,
     default: () => [],
   },
+  error: {
+    type: String,
+    default: '',
+  },
 })
 
 const emit = defineEmits([
@@ -123,6 +127,8 @@ function onUnblock(email) {
           <button class="btn ghost" type="button" @click="closePanel">Close</button>
         </div>
 
+        <div v-if="error" class="status error" style="margin-bottom: 16px;">{{ error }}</div>
+
         <div class="toolbar">
           <button class="btn ghost" type="button" @click="$emit('toggle-mod-view')">
             Moderators
@@ -162,11 +168,21 @@ function onUnblock(email) {
           <h2>Blocks</h2>
           <div v-if="blocks.length === 0" class="muted">No blocks in this topic.</div>
           <div v-else class="list">
-            <div v-for="block in blocks" :key="block._id" class="card">
-              <div><strong>{{ block.username }}</strong> — {{ block.email }}</div>
-              <button type="button" class="btn ghost" @click="onUnblock(block.email)">
+            <div v-for="block in blocks" :key="block._id" class="card" :class="{ inherited: block.isInherited }">
+              <div>
+                <strong>{{ block.username }}</strong>
+                <span v-if="block.isInherited" class="badge inherited">(inherited from {{ block.inheritedFrom }})</span>
+                — {{ block.email }}
+              </div>
+              <button 
+                v-if="!block.isInherited" 
+                type="button" 
+                class="btn ghost" 
+                @click="onUnblock(block.email)"
+              >
                 Unblock
               </button>
+              <span v-else class="muted" style="font-size: 0.85em;">Cannot unblock</span>
             </div>
           </div>
 

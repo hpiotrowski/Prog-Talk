@@ -103,13 +103,13 @@ app.use(session({
 app.use(passport.initialize());
 app.use(passport.session());
 
-app.use('/users', users)
-app.use('/topics', topics);
-app.use('/auth', auth);
-app.use('/posts', posts);
-app.use('/admin', admin);
-app.use('/tags', tags);
-app.use('/notifications', notifications);
+app.use('/api/users', users)
+app.use('/api/topics', topics);
+app.use('/api/auth', auth);
+app.use('/api/posts', posts);
+app.use('/api/admin', admin);
+app.use('/api/tags', tags);
+app.use('/api/notifications', notifications);
 server.listen(port, () => {
   console.log(`Server is running on port ${port}`);
 });

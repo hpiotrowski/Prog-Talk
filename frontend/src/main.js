@@ -6,6 +6,7 @@ import { state } from './state'
 import axios from 'axios'
 
 axios.defaults.withCredentials = true
+axios.defaults.baseURL = '/api'
 
 
 async function initUser() {

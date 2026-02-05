@@ -1,4 +1,5 @@
 const express = require('express');
+const mongoose = require('mongoose');
 const router = express.Router();
 const Topic = require('../schemas/Topic');
 const TopicModerator = require('../schemas/TopicModerator');
@@ -9,288 +10,214 @@ const requireAuth = require('../middleware/requireAuth');
 const isAdmin = require('../middleware/isAdmin');
 const isMod = require('../middleware/isMod');
 const isApproved = require('../middleware/isApproved');
+const checkTopicAccess = require('../middleware/checkTopicAccess');
+const checkTopicOpen = require('../middleware/checkTopicOpen');
+const checkTopicBlock = require('../middleware/checkTopicBlock');
+const { isAdminUser } = require('../utils/adminHelper');
 
-async function isAdminUser(userId) {
-    const user = await User.findById(userId).select('role');
-    return !!(user && user.role === 'admin');
-}
 
-async function ensureTopicVisible(topic, userId, res) {
-    if (!topic || !topic.isHidden) return true;
-    const admin = await isAdminUser(userId);
-    if (!admin) {
-        res.status(403).json({ message: 'Topic is hidden' });
-        return false;
-    }
-    return true;
-}
-
-function ensureTopicOpen(topic, res) {
-    if (!topic || !topic.isClosed) return true;
-    res.status(403).json({ message: 'Topic is closed' });
-    return false;
-}
 
 
 router.get("/all", requireAuth, isApproved, async (req, res) => {
     try {
         const admin = await isAdminUser(req.user.id);
         const filter = {};
-        if (!admin) {
-            filter.isHidden = false;
-        }
+        if (!admin) filter.isHidden = false;
 
-        if (req.query.latest) {
-
-        } else if (req.query.q) {
+        if (!req.query.latest && req.query.q) {
             const regex = new RegExp(req.query.q, 'i');
-            filter.$or = [
-                { name: { $regex: regex } },
-                { description: { $regex: regex } }
-            ];
+            filter.$or = [{ name: { $regex: regex } }, { description: { $regex: regex } }];
         } else {
-            if (req.query.parentId) {
-                filter.parentId = req.query.parentId;
-            } else {
-                filter.parentId = null;
-            }
+            filter.parentId = req.query.parentId || null;
         }
 
         const page = parseInt(req.query.page) || 0;
-        const limit = parseInt(req.query.limit) || 10;
-
+        const limit = parseInt(req.query.limit) || 12;
         const queryFn = Topic.find(filter).lean();
 
         if (req.query.latest) {
             queryFn.sort({ createdAt: -1 }).limit(5);
         } else {
             queryFn.sort({ createdAt: -1 });
-            if (page > 0) {
-                queryFn.skip((page - 1) * limit).limit(limit);
-            }
+            if (page > 0) queryFn.skip((page - 1) * limit).limit(limit);
         }
 
         const topics = await queryFn;
         const userId = req.user.id;
-        const items = topics.map((topic) => {
-            const likedBy = Array.isArray(topic.likedBy) ? topic.likedBy : [];
-            const { likedBy: _ignored, ...rest } = topic;
-            return {
-                ...rest,
-                likesCount: likedBy.length,
-                likedByMe: likedBy.some((id) => id.toString() === userId),
-            };
-        });
+
+        const items = topics.map((topic) => ({
+            ...topic,
+            likesCount: (topic.likedBy || []).length,
+            likedByMe: (topic.likedBy || []).some(id => id.toString() === userId),
+            likedBy: undefined // nie wysylamy id
+        }));
 
         if (page > 0 && !req.query.latest) {
             const total = await Topic.countDocuments(filter);
-            return res.json({
-                items,
-                total,
-                page,
-                pages: Math.ceil(total / limit)
-            });
+            return res.json({ items, total, page, pages: Math.ceil(total / limit) });
         }
         return res.json(items);
-
-
-
     } catch (error) {
-        console.log
+        console.error(error);
         res.status(500).json({ error: "Server error" })
     }
-
 })
 
 
-// Get topic
-router.get('/:id', requireAuth, isApproved, async (req, res) => {
+router.get('/:id', requireAuth, isApproved, checkTopicAccess, async (req, res) => {
     try {
-        const topic = await Topic.findById(req.params.id)
-            .populate('parentId', 'name')
-            .populate('creator', 'username')
-            .lean();
-        if (!topic) {
-            return res.status(404).json({ message: 'Topic not found' });
-        }
-        if (!(await ensureTopicVisible(topic, req.user.id, res))) return;
-        const likedBy = Array.isArray(topic.likedBy) ? topic.likedBy : [];
-        const { likedBy: _ignored, ...rest } = topic;
+        const topic = req.topic;
+        await topic.populate('parentId', 'name');
+        await topic.populate('creator', 'username');
 
-        const blocks = await TopicBlock.find({
-            topicId: { $in: [topic._id, ...topic.ancestors] },
+        //sprawdz blok
+        let userBlocked = false;
+        const ancestors = topic.ancestors || [];
+        const block = await TopicBlock.findOne({
+            topicId: { $in: [topic._id, ...ancestors] },
             userId: req.user.id,
             isActive: true
         });
 
-        let isBlocked = false;
-        const topicPathIds = [topic._id, ...topic.ancestors].map(id => id.toString());
-
-        for (const block of blocks) {
-            const allowed = (block.allowedTopicIds || []).some(id => topicPathIds.includes(id.toString()));
-            if (!allowed) {
-                isBlocked = true;
-                break;
-            }
+        if (block) {
+            const pathIds = [topic._id, ...ancestors].map(id => id.toString());
+            const isAllowed = (block.allowedTopicIds || []).some(id => pathIds.includes(id));
+            if (!isAllowed) userBlocked = true;
         }
 
+        // sprawdz moda
+        const admin = await isAdminUser(req.user.id);
+        let canModerate = false;
+        if (admin) {
+            canModerate = true;
+        } else {
+            canModerate = await Topic.exists({
+                _id: { $in: [topic._id, ...ancestors] },
+                moderators: req.user.id,
+            });
+        }
+
+        if (userBlocked) {
+            canModerate = false;
+        }
+
+        const topicObj = topic.toObject();
         res.json({
-            ...rest,
-            likesCount: likedBy.length,
-            likedByMe: likedBy.some((id) => id.toString() === req.user.id),
-            isBlocked: !!isBlocked
+            ...topicObj,
+            likesCount: (topic.likedBy || []).length,
+            likedByMe: (topic.likedBy || []).some(id => id.toString() === req.user.id),
+            isBlocked: userBlocked,
+            canModerate: !!canModerate,
+            likedBy: undefined
         });
     } catch (error) {
         console.error('Error:', error);
         res.status(500).json({ error: 'Server error' });
     }
 });
-// Create topic
-router.post('/:parentId/create', requireAuth, isApproved, async (req, res) => {
-    try {
-        if (!req.body.name || !req.body.description) {
-            return res.status(400).json({ error: 'name and description are required' });
-        }
-        const parentTopic = await Topic.findById(req.params.parentId);
 
-        if (!parentTopic) {
-            return res.status(404).json({ error: 'Parent topic not found' });
-        }
-        if (!(await ensureTopicVisible(parentTopic, req.user.id, res))) return;
-        if (!ensureTopicOpen(parentTopic, res)) return;
+
+router.post('/:parentId/create', requireAuth, isApproved, checkTopicAccess, checkTopicOpen, checkTopicBlock, async (req, res) => {
+    try {
+        const parentTopic = req.topic;
+        const { name, description } = req.body;
+        if (!name || !description) return res.status(400).json({ error: 'Name and description required' });
 
         const admin = await isAdminUser(req.user.id);
+
         if (!admin) {
-            const isBlocked = await TopicBlock.exists({
-                topicId: { $in: [parentTopic._id, ...parentTopic.ancestors] },
-                userId: req.user.id,
-                isActive: true
-            });
-            if (isBlocked) {
-                return res.status(403).json({ error: 'You are blocked in this section' });
-            }
 
             const canModerate = await Topic.exists({
                 _id: { $in: [parentTopic._id, ...parentTopic.ancestors] },
                 moderators: req.user.id,
             });
-            if (!canModerate) {
-                return res.status(403).json({ error: 'You are not a moderator of the parent topic' });
-            }
+            if (!canModerate) return res.status(403).json({ error: 'Only moderators can create subtopics' });
         }
 
-        const ancestors = [...parentTopic.ancestors, parentTopic._id];
-        const moderators = [...parentTopic.moderators];
-        if (!moderators.find((id) => id.toString() === req.user.id)) {
-            moderators.push(req.user.id);
-        }
+        const nameExists = await Topic.findOne({ parentId: parentTopic._id, name });
+        if (nameExists) return res.status(409).json({ message: 'Topic name exists' });
 
-        const nameExists = await Topic.findOne({ parentId: parentTopic._id, name: req.body.name });
-        if (nameExists) {
-            return res.status(409).json({ message: 'Topic with this name already exists in this section' });
-        }
 
         const topic = new Topic({
             creator: req.user.id,
-            name: req.body.name,
-            description: req.body.description,
+            name, description,
             parentId: parentTopic._id,
-            ancestors: ancestors,
-            moderators: moderators,
-            mainModerator: req.user.id,
-            isClosed: false,
-            isHidden: false
-        });
-
-        await topic.save();
-
-
-        const io = req.app.get('io');
-        if (io) {
-            io.to(parentId).emit('topicCreated', {
-                _id: topic._id,
-                name: topic.name,
-                parentId: topic.parentId,
-            });
-        }
-
-        res.status(201).json(topic);
-
-    } catch (error) {
-        console.error('Error:', error);
-        res.status(500).json({ error: 'Failed to create topic' });
-    }
-});
-
-// Create root topic
-router.post('/create', requireAuth, isApproved, async (req, res) => {
-    try {
-        const nameExists = await Topic.findOne({ parentId: null, name: req.body.name });
-        if (nameExists) {
-            return res.status(409).json({ message: 'Topic with this name already exists' });
-        }
-
-        const topic = new Topic({
-            creator: req.user.id,
-            name: req.body.name,
-            description: req.body.description,
-            parentId: null,
+            ancestors: [...parentTopic.ancestors, parentTopic._id],
             moderators: [req.user.id],
             mainModerator: req.user.id,
-            isClosed: false,
-            isHidden: false
         });
 
         await topic.save();
 
-
         const io = req.app.get('io');
-        if (io) {
-            io.emit('rootTopicCreated', {
-                _id: topic._id,
-                name: topic.name,
-            });
-        }
+        if (io) io.to(req.params.parentId).emit('topicCreated', topic);
 
         res.status(201).json(topic);
-
     } catch (error) {
         console.error('Error:', error);
         res.status(500).json({ error: 'Failed to create topic' });
     }
 });
-// Like topic
-router.post('/:id/like', requireAuth, isApproved, async (req, res) => {
+
+
+router.post('/create', requireAuth, isApproved, async (req, res) => {
+
     try {
-        const topic = await Topic.findById(req.params.id);
-        if (!topic) {
-            return res.status(404).json({ message: 'Topic not found' });
+        const { name, description } = req.body;
+        if (await Topic.findOne({ parentId: null, name })) {
+            return res.status(409).json({ message: 'Root topic name exists' });
         }
-        if (!(await ensureTopicVisible(topic, req.user.id, res))) return;
-        if (!ensureTopicOpen(topic, res)) return;
-        const alreadyLiked = topic.likedBy.some((id) => id.toString() === req.user.id);
-        if (alreadyLiked) {
-            topic.likedBy = topic.likedBy.filter((id) => id.toString() !== req.user.id);
+
+        const topic = new Topic({
+            creator: req.user.id,
+            name, description,
+            parentId: null,
+            moderators: [req.user.id],
+            mainModerator: req.user.id
+        });
+
+        await topic.save();
+
+        const io = req.app.get('io');
+        if (io) io.emit('rootTopicCreated', topic);
+
+        res.status(201).json(topic);
+    } catch (error) {
+        console.error(error);
+        res.status(500).json({ error: 'Failed to create topic' });
+    }
+});
+
+// Like 
+router.post('/:id/like', requireAuth, isApproved, checkTopicAccess, checkTopicOpen, checkTopicBlock, async (req, res) => {
+    try {
+        const topic = req.topic;
+        const userId = req.user.id;
+
+        const index = topic.likedBy.indexOf(userId);
+        if (index === -1) {
+            topic.likedBy.push(userId);
         } else {
-            topic.likedBy.push(req.user.id);
+            topic.likedBy.splice(index, 1);
         }
         await topic.save();
-        res.status(200).json({ liked: !alreadyLiked, likesCount: topic.likedBy.length });
+
+        const io = req.app.get('io');
+        if (io) io.emit('topicLiked', { topicId: topic._id, likesCount: topic.likedBy.length });
+
+        res.json({ liked: index === -1, likesCount: topic.likedBy.length });
     } catch (error) {
-        console.error('Error:', error);
+        console.error(error);
         res.status(500).json({ error: 'Failed to like topic' });
     }
 });
 
 
-// Edit topic metadata
-router.patch('/:id', isMod, isApproved, async (req, res) => {
+
+router.patch('/:id', isMod, isApproved, checkTopicAccess, async (req, res) => {
     try {
-        const topic = await Topic.findById(req.params.id);
-        if (!topic) {
-            return res.status(404).json({ message: 'Topic not found' });
-        }
-        if (!(await ensureTopicVisible(topic, req.user.id, res))) return;
+        const topic = req.topic;
+
         const { name, description } = req.body;
         if (name !== undefined) {
             const nameExists = await Topic.findOne({
@@ -298,34 +225,29 @@ router.patch('/:id', isMod, isApproved, async (req, res) => {
                 name: name,
                 _id: { $ne: topic._id }
             });
-            if (nameExists) {
-                return res.status(409).json({ message: 'Topic with this name already exists in this section' });
-            }
+            if (nameExists) return res.status(409).json({ message: 'Topic with this name already exists in this section' });
             topic.name = name;
         }
         if (description !== undefined) topic.description = description;
+
         await topic.save();
         res.json(topic);
     } catch (error) {
-        console.error('Error:', error);
+        console.error(error);
         res.status(500).json({ error: 'Failed to update topic' });
     }
 });
 
-// List moderators 
-router.get('/:id/moderators', requireAuth, isApproved, async (req, res) => {
+// moderatorzy
+router.get('/:id/moderators', requireAuth, isApproved, checkTopicAccess, async (req, res) => {
     try {
-        const topic = await Topic.findById(req.params.id)
-            .populate('moderators', 'username email')
-            .populate('mainModerator', 'username email');
-        if (!topic) {
-            return res.status(404).json({ message: 'Topic not found' });
-        }
-        if (!(await ensureTopicVisible(topic, req.user.id, res))) return;
+        const topic = req.topic;
+        await topic.populate('moderators', 'username email');
+        await topic.populate('mainModerator', 'username email');
 
-        // Get local moderators
-        const localModIds = new Set(topic.moderators.map(m => m._id.toString()));
-        const result = topic.moderators.map(mod => ({
+        // lokalni
+        const localModIds = new Set((topic.moderators || []).map(m => m._id.toString()));
+        const result = (topic.moderators || []).map(mod => ({
             _id: mod._id,
             username: mod.username,
             email: mod.email,
@@ -333,7 +255,7 @@ router.get('/:id/moderators', requireAuth, isApproved, async (req, res) => {
             isInherited: false,
         }));
 
-        // Get inherited moderators 
+        // dziedziczenie
         if (topic.ancestors && topic.ancestors.length > 0) {
             const ancestorTopics = await Topic.find({ _id: { $in: topic.ancestors } })
                 .populate('moderators', 'username email')
@@ -358,35 +280,23 @@ router.get('/:id/moderators', requireAuth, isApproved, async (req, res) => {
 
         res.json({ moderators: result });
     } catch (error) {
-        console.error('Error:', error);
+        console.error(error);
         res.status(500).json({ error: 'Server error' });
     }
 });
 
-// Promote user to moderator
-router.post('/:id/promote', isMod, isApproved, async (req, res) => {
+// Promote 
+router.post('/:id/promote', isMod, isApproved, checkTopicAccess, checkTopicBlock, async (req, res) => {
     try {
+        const topic = req.topic;
         const { userId, email } = req.body;
-        if (!userId && !email) {
-            return res.status(400).json({ message: 'email or userId is required' });
-        }
+        if (!userId && !email) return res.status(400).json({ message: 'email or userId is required' });
 
         let user = null;
-        if (userId) {
-            user = await User.findById(userId).select('_id');
-        } else if (email) {
-            const normalizedEmail = String(email).toLowerCase().trim();
-            user = await User.findOne({ email: normalizedEmail }).select('_id');
-        }
-        if (!user) {
-            return res.status(404).json({ message: 'User not found' });
-        }
+        if (userId) user = await User.findById(userId).select('_id');
+        else if (email) user = await User.findOne({ email: String(email).toLowerCase().trim() }).select('_id');
 
-        const topic = await Topic.findById(req.params.id);
-        if (!topic) {
-            return res.status(404).json({ message: 'Topic not found' });
-        }
-        if (!(await ensureTopicVisible(topic, req.user.id, res))) return;
+        if (!user) return res.status(404).json({ message: 'User not found' });
 
         if (!topic.moderators.find((id) => id.toString() === user._id.toString())) {
             topic.moderators.push(user._id);
@@ -403,161 +313,76 @@ router.post('/:id/promote', isMod, isApproved, async (req, res) => {
             });
         }
 
-        const descendantTopics = await Topic.find({ ancestors: topic._id })
-            .select('_id moderators mainModerator')
-            .lean();
-        const targetId = user._id.toString();
-        const descendantIds = descendantTopics
-            .filter((child) => {
-                const isMain = child.mainModerator && child.mainModerator.toString() === targetId;
-                const isMod = (child.moderators || []).some((id) => id.toString() === targetId);
-                return !isMain && !isMod;
-            })
-            .map((child) => child._id);
-
-        if (descendantIds.length > 0) {
-            await Topic.updateMany(
-                { _id: { $in: descendantIds } },
-                { $addToSet: { moderators: user._id } }
-            );
-
-            const records = descendantIds.map((topicId) => ({
-                topicId,
-                userId: user._id,
-                promotedBy: req.user.id,
-                isMain: false,
-            }));
-            try {
-                await TopicModerator.insertMany(records, { ordered: false });
-            } catch (error) {
-                if (!error || error.code !== 11000) {
-                    throw error;
-                }
-            }
-        }
 
         res.status(200).json({ message: 'User promoted' });
     } catch (error) {
-        console.error('Error:', error);
+        console.error(error);
         res.status(500).json({ error: 'Failed to promote user' });
     }
 });
 
-// Demote moderator
-
-router.post('/:id/demote', isMod, isApproved, async (req, res) => {
+// Demote 
+router.post('/:id/demote', isMod, isApproved, checkTopicAccess, checkTopicBlock, async (req, res) => {
     try {
+        const topic = req.topic;
         const { userId } = req.body;
-        if (!userId) {
-            return res.status(400).json({ message: 'userId is required' });
-        }
-        const topic = await Topic.findById(req.params.id).select('mainModerator ancestors');
-        if (!topic) {
-            return res.status(404).json({ message: 'Topic not found' });
-        }
-        if (!(await ensureTopicVisible(topic, req.user.id, res))) return;
+        if (!userId) return res.status(400).json({ message: 'userId is required' });
+
         if (topic.mainModerator && topic.mainModerator.toString() === userId) {
             return res.status(403).json({ message: 'Cannot demote main moderator' });
         }
-
-        // Check if requester is mainModerator of this 
         const pathTopicIds = [topic._id, ...(topic.ancestors || [])];
         const pathTopics = await Topic.find({ _id: { $in: pathTopicIds } }).select('mainModerator').lean();
         const isMainModOnPath = pathTopics.some(t => t.mainModerator?.toString() === req.user.id);
 
         if (!isMainModOnPath) {
-
             const record = await TopicModerator.findOne({ topicId: req.params.id, userId });
             if (!record || !record.promotedBy || record.promotedBy.toString() !== req.user.id) {
                 return res.status(403).json({ message: 'Only main moderators on the topic path can demote' });
             }
         }
 
-        const descendantTopics = await Topic.find({
-            ancestors: req.params.id,
-            mainModerator: { $ne: userId },
-        })
-            .select('_id')
-            .lean();
-        const topicIds = [req.params.id, ...descendantTopics.map((child) => child._id)];
+        await TopicModerator.deleteOne({ topicId: req.params.id, userId });
+        await Topic.updateOne({ _id: req.params.id }, { $pull: { moderators: userId } });
 
-        await TopicModerator.deleteMany({ topicId: { $in: topicIds }, userId });
-        await Topic.updateMany(
-            { _id: { $in: topicIds }, mainModerator: { $ne: userId } },
-            { $pull: { moderators: userId } }
-        );
+
+
         res.status(200).json({ message: 'User demoted' });
     } catch (error) {
-        console.error('Error:', error);
+        console.error(error);
         res.status(500).json({ error: 'Failed to demote moderator' });
     }
 });
 
-// Block user in topic
-router.post('/:id/block', isMod, isApproved, async (req, res) => {
+// Block 
+router.post('/:id/block', isMod, isApproved, checkTopicAccess, checkTopicBlock, async (req, res) => {
     try {
+        const topic = req.topic;
         const { userId, email, reason, allowedTopicIds } = req.body;
-        if (!userId && !email) {
-            return res.status(400).json({ message: 'email or userId is required' });
-        }
-        const topic = await Topic.findById(req.params.id).select('isHidden moderators mainModerator ancestors');
-        if (!topic) {
-            return res.status(404).json({ message: 'Topic not found' });
-        }
-        if (!(await ensureTopicVisible(topic, req.user.id, res))) return;
+        if (!userId && !email) return res.status(400).json({ message: 'email or userId is required' });
 
         let user = null;
-        if (userId) {
-            user = await User.findById(userId).select('_id');
-        } else {
-            const normalizedEmail = String(email).toLowerCase().trim();
-            user = await User.findOne({ email: normalizedEmail }).select('_id');
-        }
-        if (!user) {
-            return res.status(404).json({ message: 'User not found' });
-        }
+        if (userId) user = await User.findById(userId).select('_id');
+        else if (email) user = await User.findOne({ email: String(email).toLowerCase().trim() }).select('_id');
+
+        if (!user) return res.status(404).json({ message: 'User not found' });
         const targetUserId = user._id;
 
-        // Hierarchy Checks
+
         const requesterAdmin = await isAdminUser(req.user.id);
         const targetAdmin = await isAdminUser(targetUserId);
 
-        if (targetAdmin) {
-            return res.status(403).json({ message: 'Cannot block an administrator' });
-        }
+        if (targetAdmin) return res.status(403).json({ message: 'Cannot block an administrator' });
 
         const isMainMod = topic.mainModerator && topic.mainModerator.toString() === req.user.id;
-        const isTargetMod = topic.moderators.some(id => id.toString() === targetUserId.toString());
+        const isTargetMod = (topic.moderators || []).some(id => id.toString() === targetUserId.toString());
         const isTargetMain = topic.mainModerator && topic.mainModerator.toString() === targetUserId.toString();
 
-        if (isTargetMain && !requesterAdmin) {
-            return res.status(403).json({ message: 'Cannot block the main moderator' });
-        }
+        if (isTargetMain && !requesterAdmin) return res.status(403).json({ message: 'Cannot block the main moderator' });
+        if (isTargetMod && !requesterAdmin && !isMainMod) return res.status(403).json({ message: 'Only main mod/admin can block moderators' });
 
-        if (isTargetMod && !requesterAdmin && !isMainMod) {
-            return res.status(403).json({ message: 'Only the main moderator or admin can block other moderators' });
-        }
 
-        if (isTargetMod) {
-            const descendantTopics = await Topic.find({
-                ancestors: req.params.id,
-                mainModerator: { $ne: targetUserId },
-            }).select('_id').lean();
-            const topicIds = [req.params.id, ...descendantTopics.map((child) => child._id)];
-
-            await TopicModerator.deleteMany({ topicId: { $in: topicIds }, userId: targetUserId });
-            await Topic.updateMany(
-                { _id: { $in: topicIds }, mainModerator: { $ne: targetUserId } },
-                { $pull: { moderators: targetUserId } }
-            );
-        }
-
-        const existing = await TopicBlock.findOne({
-            topicId: req.params.id,
-            userId: targetUserId,
-            isActive: true,
-        });
-
+        const existing = await TopicBlock.findOne({ topicId: req.params.id, userId: targetUserId, isActive: true });
         if (existing) {
             existing.reason = reason || existing.reason;
             existing.allowedTopicIds = Array.isArray(allowedTopicIds) ? allowedTopicIds : existing.allowedTopicIds;
@@ -575,20 +400,27 @@ router.post('/:id/block', isMod, isApproved, async (req, res) => {
         });
 
 
+        if (isTargetMod) {
+            await Topic.updateOne({ _id: req.params.id }, { $pull: { moderators: targetUserId } });
+            await TopicModerator.deleteOne({ topicId: req.params.id, userId: targetUserId });
+        }
+
+        if (isTargetMain) {
+            await Topic.updateOne(
+                { _id: req.params.id },
+                { $set: { mainModerator: req.user.id } }
+            );
+        }
+
+
         await Topic.updateMany(
-            { $or: [{ ancestors: req.params.id }, { _id: req.params.id }] },
+            { ancestors: new mongoose.Types.ObjectId(req.params.id), moderators: targetUserId },
             { $pull: { moderators: targetUserId } }
         );
 
 
         await Topic.updateMany(
-            {
-                $or: [
-                    { ancestors: req.params.id },
-                    { _id: req.params.id }
-                ],
-                mainModerator: targetUserId
-            },
+            { ancestors: new mongoose.Types.ObjectId(req.params.id), mainModerator: targetUserId },
             {
                 $set: { mainModerator: req.user.id },
                 $addToSet: { moderators: req.user.id }
@@ -597,82 +429,78 @@ router.post('/:id/block', isMod, isApproved, async (req, res) => {
 
         res.json({ message: 'User blocked in topic' });
     } catch (error) {
-        console.error('Error:', error);
+        console.error(error);
         res.status(500).json({ error: 'Failed to block user' });
     }
 });
 
-// Unblock user in topic
-router.post('/:id/unblock', isMod, isApproved, async (req, res) => {
+// Unblock
+router.post('/:id/unblock', isMod, isApproved, checkTopicAccess, async (req, res) => {
     try {
         const { userId, email } = req.body;
-        if (!userId && !email) {
-            return res.status(400).json({ message: 'email or userId is required' });
-        }
-        const topic = await Topic.findById(req.params.id).select('isHidden');
-        if (!topic) {
-            return res.status(404).json({ message: 'Topic not found' });
-        }
-        if (!(await ensureTopicVisible(topic, req.user.id, res))) return;
+        if (!userId && !email) return res.status(400).json({ message: 'email or userId is required' });
 
         let user = null;
-        if (userId) {
-            user = await User.findById(userId).select('_id');
-        } else {
-            const normalizedEmail = String(email).toLowerCase().trim();
-            user = await User.findOne({ email: normalizedEmail }).select('_id');
-        }
-        if (!user) {
-            return res.status(404).json({ message: 'User not found' });
-        }
-        const targetUserId = user._id;
+        if (userId) user = await User.findById(userId).select('_id');
+        else if (email) user = await User.findOne({ email: String(email).toLowerCase().trim() }).select('_id');
 
-        const block = await TopicBlock.findOne({
-            topicId: req.params.id,
-            userId: targetUserId,
-            isActive: true,
-        });
-        if (!block) {
-            return res.status(404).json({ message: 'Block not found' });
-        }
+        if (!user) return res.status(404).json({ message: 'User not found' });
+
+        const block = await TopicBlock.findOne({ topicId: req.params.id, userId: user._id, isActive: true });
+        if (!block) return res.status(404).json({ message: 'Block not found' });
+
         block.isActive = false;
         block.revokedAt = new Date();
         block.revokedBy = req.user.id;
         await block.save();
+
         res.json({ message: 'User unblocked in topic' });
     } catch (error) {
-        console.error('Error:', error);
+        console.error(error);
         res.status(500).json({ error: 'Failed to unblock user' });
     }
 });
 
-// List blocks in topic
-router.get('/:id/blocks', isMod, isApproved, async (req, res) => {
+// pobierz bloki
+router.get('/:id/blocks', isMod, isApproved, checkTopicAccess, async (req, res) => {
     try {
-        const topic = await Topic.findById(req.params.id).select('isHidden');
-        if (!topic) {
-            return res.status(404).json({ message: 'Topic not found' });
-        }
-        if (!(await ensureTopicVisible(topic, req.user.id, res))) return;
-        const blocks = await TopicBlock.find({ topicId: req.params.id, isActive: true })
-            .populate('userId', 'username email');
-        const formatted = blocks.map((block) => ({
-            _id: block._id,
-            userId: block.userId && block.userId._id ? block.userId._id : block.userId,
-            username: block.userId && block.userId.username ? block.userId.username : '',
-            email: block.userId && block.userId.email ? block.userId.email : '',
-            reason: block.reason,
-            allowedTopicIds: block.allowedTopicIds,
-            createdAt: block.createdAt,
-        }));
+        const topic = req.topic;
+
+
+        const blocks = await TopicBlock.find({
+            topicId: { $in: [topic._id, ...(topic.ancestors || [])] },
+            isActive: true
+        })
+            .populate('userId', 'username email')
+            .populate('topicId', 'name')
+            .lean();
+
+        const formatted = blocks.map((block) => {
+            const blockTopicId = block.topicId._id ? block.topicId._id.toString() : block.topicId.toString();
+            const currentTopicId = topic._id.toString();
+            const isInherited = blockTopicId !== currentTopicId;
+
+            return {
+                _id: block._id,
+                userId: block.userId?._id || block.userId,
+                username: block.userId?.username || '',
+                email: block.userId?.email || '',
+                reason: block.reason,
+                allowedTopicIds: block.allowedTopicIds,
+                createdAt: block.createdAt,
+                isInherited,
+                inheritedFrom: isInherited ? (block.topicId.name || 'Parent Topic') : null
+            };
+        });
+
         res.json({ blocks: formatted });
     } catch (error) {
-        console.error('Error:', error);
+        console.error(error);
         res.status(500).json({ error: 'Server error' });
     }
 });
 
-// Close topic (admin)
+
 router.post('/:id/close', isAdmin, isApproved, async (req, res) => {
     try {
         const topic = await Topic.findById(req.params.id);
@@ -683,12 +511,12 @@ router.post('/:id/close', isAdmin, isApproved, async (req, res) => {
         await topic.save();
         res.json({ message: 'Topic closed' });
     } catch (error) {
-        console.error('Error:', error);
+        console.error(error);
         res.status(500).json({ error: 'Failed to close topic' });
     }
 });
 
-// Open topic (admin)
+// Open
 router.post('/:id/open', isAdmin, isApproved, async (req, res) => {
     try {
         const topic = await Topic.findById(req.params.id);
@@ -699,12 +527,12 @@ router.post('/:id/open', isAdmin, isApproved, async (req, res) => {
         await topic.save();
         res.json({ message: 'Topic opened' });
     } catch (error) {
-        console.error('Error:', error);
+        console.error(error);
         res.status(500).json({ error: 'Failed to open topic' });
     }
 });
 
-// Hide topic (admin)
+// Hide 
 router.post('/:id/hide', isAdmin, isApproved, async (req, res) => {
     try {
         const topic = await Topic.findById(req.params.id);
@@ -715,12 +543,12 @@ router.post('/:id/hide', isAdmin, isApproved, async (req, res) => {
         await topic.save();
         res.json({ message: 'Topic hidden' });
     } catch (error) {
-        console.error('Error:', error);
+        console.error(error);
         res.status(500).json({ error: 'Failed to hide topic' });
     }
 });
 
-// Unhide topic (admin)
+// Unhide 
 router.post('/:id/unhide', isAdmin, isApproved, async (req, res) => {
     try {
         const topic = await Topic.findById(req.params.id);
@@ -731,56 +559,40 @@ router.post('/:id/unhide', isAdmin, isApproved, async (req, res) => {
         await topic.save();
         res.json({ message: 'Topic unhidden' });
     } catch (error) {
-        console.error('Error:', error);
+        console.error(error);
         res.status(500).json({ error: 'Failed to unhide topic' });
     }
 });
 
-// User last page in topic
-router.get('/:id/state', requireAuth, isApproved, async (req, res) => {
+// last page
+router.get('/:id/state', requireAuth, isApproved, checkTopicAccess, async (req, res) => {
+
     try {
-        const topic = await Topic.findById(req.params.id).select('isHidden');
-        if (!topic) {
-            return res.status(404).json({ message: 'Topic not found' });
-        }
-        if (!(await ensureTopicVisible(topic, req.user.id, res))) return;
-        const state = await UserTopicState.findOne({
-            userId: req.user.id,
-            topicId: req.params.id,
-        });
-        if (!state) {
-            return res.json({ lastPage: 1 });
-        }
+        const state = await UserTopicState.findOne({ userId: req.user.id, topicId: req.params.id });
+        if (!state) return res.json({ lastPage: 1 });
         res.json({ lastPage: state.lastPage });
     } catch (error) {
-        console.error('Error:', error);
+        console.error(error);
         res.status(500).json({ error: 'Server error' });
     }
 });
-
-router.post('/:id/state', requireAuth, isApproved, async (req, res) => {
+//nie uzywamy
+router.post('/:id/state', requireAuth, isApproved, checkTopicAccess, async (req, res) => {
     try {
         const { lastPage } = req.body;
-        if (!lastPage || Number.isNaN(Number(lastPage))) {
-            return res.status(400).json({ message: 'lastPage is required' });
-        }
-        const topic = await Topic.findById(req.params.id).select('isHidden');
-        if (!topic) {
-            return res.status(404).json({ message: 'Topic not found' });
-        }
-        if (!(await ensureTopicVisible(topic, req.user.id, res))) return;
-        const state = await UserTopicState.findOneAndUpdate(
+        if (!lastPage) return res.status(400).json({ message: 'lastPage required' });
+
+        await UserTopicState.updateOne(
             { userId: req.user.id, topicId: req.params.id },
-            { lastPage: Number(lastPage), lastViewedAt: new Date() },
-            { upsert: true, new: true }
+            { lastPage: lastPage, updatedAt: new Date() },
+            { upsert: true }
         );
-        res.json({ lastPage: state.lastPage });
+        res.json({ message: 'State saved' });
     } catch (error) {
-        console.error('Error:', error);
+        console.error(error);
         res.status(500).json({ error: 'Server error' });
     }
 });
-
 
 router.delete('/:id', isAdmin, async (req, res) => {
     try {
@@ -794,25 +606,6 @@ router.delete('/:id', isAdmin, async (req, res) => {
     }
 })
 
-router.get('/:id/can-moderate', requireAuth, isApproved, async (req, res) => {
-    try {
-        const admin = await isAdminUser(req.user.id);
-        if (admin) return res.json({ canModerate: true });
-
-        const topic = await Topic.findById(req.params.id).select('ancestors');
-        if (!topic) return res.status(404).json({ message: 'Topic not found' });
-
-        const canModerate = await Topic.exists({
-            _id: { $in: [topic._id, ...topic.ancestors] },
-            moderators: req.user.id,
-        });
-
-        res.json({ canModerate: !!canModerate });//zmiana na bool z obiektu mongo
-    } catch (err) {
-        console.error('Error:', err);
-        res.status(500).json({ error: 'Server error' });
-    }
-});
 
 
 module.exports = router;

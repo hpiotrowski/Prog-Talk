@@ -18,26 +18,24 @@ router.post('/register', async (req, res) => {
         return res.status(400).json({ message: 'username, email, and password are required' });
     }
 
-    if (!emailRegex.test(normalizedEmail)) {
+    if (!emailRegex.test(normalizedEmail)) { //sprawdzamy regex
         return res.status(400).json({ message: 'Invalid email format' });
     }
+    //czy hasal identyczne
     if (password !== confirmPassword) return res.status(400).json({ message: "passwords dont match" })
-
-
-
-
-
-
     try {
         const userCheck = await User.findOne({ email: normalizedEmail });
+        //czy jus istnieje
         if (userCheck) return res.status(409).json({ message: "email already registered" })
+        //hash
         const hash = await bcrypt.hash(password, 10);
-
+        //utworzenie nowego uzytkownika
         const user = new User({ username, email: normalizedEmail, password: hash });
         await user.save();
 
 
         const admins = await User.find({ role: 'admin' });
+        //powiadomienia
         if (admins.length > 0) {
             const notifs = admins.map(admin => ({
                 userId: admin._id,

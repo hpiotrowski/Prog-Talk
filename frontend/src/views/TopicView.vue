@@ -1,11 +1,13 @@
 <script setup>
 import { computed, ref, watch, nextTick, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import {state} from '../state'
+import { state } from '../state'
 import { socket } from '../socket'
 import axios from 'axios'
 import hljs from 'highlight.js'
-import 'highlight.js/styles/github.css'
+import 'highlight.js/styles/atom-one-dark.css'
+import { useLikes } from '../composables/useLikes'
+
 import TopicHeader from '../components/TopicHeader.vue'
 import PostList from '../components/PostList.vue'
 import PostComposer from '../components/PostComposer.vue'
@@ -13,6 +15,7 @@ import ModerationPanel from '../components/ModerationPanel.vue'
 
 const route = useRoute()
 const router = useRouter()
+const { toggleLike } = useLikes()
 
 const topic = ref(null)
 const posts = ref([])
@@ -20,438 +23,254 @@ const loading = ref(false)
 const error = ref('')
 const subtopics = ref([])
 const showSubtopicForm = ref(false)
+
+// Forms & UI State
 const newSubtopicName = ref('')
 const newSubtopicDesc = ref('')
-
-async function createSubtopic() {
-  try {
-    await axios.post(`/topics/${topic.value._id}/create`, {
-      name: newSubtopicName.value,
-      description: newSubtopicDesc.value
-    })
-    showSubtopicForm.value = false
-    newSubtopicName.value = ''
-    newSubtopicDesc.value = ''
-    // Refresh subtopics
-    const sRes = await axios.get('/topics/all', { params: { parentId: topic.value._id } })
-    subtopics.value = Array.isArray(sRes.data) ? sRes.data : []
-  } catch (err) {
-    const msg = err.response?.data?.message || err.response?.data?.error || err.message
-    alert(msg)
-  }
-}
-
-const sort = ref('latest')
+const composerOpen = ref(false)
 const title = ref('')
 const content = ref('')
 const code = ref('')
-const tags = ref([])
 const selectedTags = ref([])
 const linkedPostIds = ref([])
 const linkablePosts = ref([])
-const composerOpen = ref(false)
+const tags = ref([])
 
-
-
-const canModerate=ref(false)
+// Moderation
+const canModerate = ref(false)
 const isAdmin = computed(() => state.user?.role === 'admin')
+const editMode = ref(false)
+const editName = ref('')
+const editDescription = ref('')
+const modView = ref(false)
+const blocksView = ref(false)
+const modError = ref('')
+const moderators = ref([])
+const blocks = ref([])
+const topicChildren = ref([])
 
-const editName=ref("")
-const editDescription=ref("")
-const editMode= ref(false)
-const modView=ref(false)
+// Mod Actions Inputs
+const promoteEmail = ref('')
+const blockEmail = ref('')
+const blockReason = ref('')
+const allowedTopics = ref([])
 
-const moderators=ref([])
-const promoteEmail=ref("")
-
-const blockEmail=ref("")
-const blockReason=ref("")
-const allowedTopics=ref([]) //wyjatki
-const topicChildren=ref([]) //do checboxow
-const blocks=ref([])
-const blocksView=ref(false)
-
-
-//pagination
-const page=ref(1)
-const limit=ref(5)
-const total=ref(0)
-
-async function closeTopic() {
-  try {
-    await axios.post(`/topics/${topicId.value}/close`)
-    await loadTopic()
-  } catch (err) {
-    error.value = err.response?.data?.message || err.message
-  }
-}
-
-async function openTopic() {
-  try {
-    await axios.post(`/topics/${topicId.value}/open`)
-    await loadTopic()
-  } catch (err) {
-    error.value = err.response?.data?.message || err.message
-  }
-}
-
-async function hideTopic() {
-  try {
-    await axios.post(`/topics/${topicId.value}/hide`)
-    await loadTopic()
-  } catch (err) {
-    error.value = err.response?.data?.message || err.message
-  }
-}
-
-async function unhideTopic() {
-  try {
-    await axios.post(`/topics/${topicId.value}/unhide`)
-    await loadTopic()
-  } catch (err) {
-    error.value = err.response?.data?.message || err.message
-  }
-}
-
-async function toggleTopicLike() {
-  if (!topic.value?._id) return
-  try {
-    const { data } = await axios.post(`/topics/${topic.value._id}/like`)
-    topic.value.likedByMe = !!data.liked
-    topic.value.likesCount = data.likesCount ?? 0
-  } catch (err) {
-    error.value = err.response?.data?.message || err.response?.data?.error || err.message
-  }
-}
-
-async function togglePostLike(post) {
-  if (!post?._id) return
-  try {
-    const { data } = await axios.post(`/posts/${post._id}/like`)
-    post.likedByMe = !!data.liked
-    post.likesCount = data.likesCount ?? 0
-  } catch (err) {
-    error.value = err.response?.data?.message || err.response?.data?.error || err.message
-  }
-}
-async function deletePost(post){
-  if (!post?._id) return
-  try {
-    await axios.delete(`/posts/${post._id}`)
-    await loadPosts()
-  } catch (err) {
-    error.value = err.response?.data?.message || err.response?.data?.error || err.message
-  }
-}
-
-
+// Pagination / Sorting
+const page = ref(1)
+const limit = ref(5)
+const total = ref(0)
+const sort = ref('latest')
+const newPostsPending = ref(0) 
 
 const topicId = computed(() => route.params.id)
+const totalPages = computed(() => Math.max(1, Math.ceil(total.value / limit.value)))
 
-
-async function loadChildren(){
-  try{
-    const {data}=await axios.get('/topics/all', { params: { parentId: topicId.value } })
-    topicChildren.value=Array.isArray(data) ? data : []
-  }catch (err) {
-    error.value = err.response?.data?.message || err.response?.data?.error || err.message
-  }
-}
-
-async function loadBlocks(){
-  try{
-    const {data} =await axios.get(`/topics/${topicId.value}/blocks`)
-    blocks.value=data.blocks
-  }catch (err) {
-    error.value = err.response?.data?.message || err.response?.data?.error || err.message
-  }
-}
-
-async function blockUser(){
-  try{
-    await axios.post(`/topics/${topicId.value}/block`,{email:blockEmail.value,reason:blockReason.value,allowedTopicIds:allowedTopics.value})
-    blockEmail.value="";
-    blockReason.value=""
-    allowedTopics.value=[]
-    await loadBlocks()
-  }catch (err) {
-    error.value = err.response?.data?.message || err.response?.data?.error || err.message
-  }
-}
-
-
-async function unblockUser(email) {
-  try{
-    await axios.post(`/topics/${topicId.value}/unblock`,{email})
-    await loadBlocks()
-  }catch (err) {
-    error.value = err.response?.data?.message || err.response?.data?.error || err.message
-  }
-
+// dane
+async function initTopicData() {
+  if (!topicId.value) return;
+  loading.value = true
+  error.value = ''
+  newPostsPending.value = 0
   
-}
-
-async function loadCanModerate() {
   try {
-    const { data } = await axios.get(`/topics/${topicId.value}/can-moderate`)
-    canModerate.value = !!data.canModerate
-  } catch {
-    canModerate.value = false
-  }
-}
-async function loadTags() {
-  try {
-    const { data } = await axios.get('/tags')
-    const all = Array.isArray(data.tags) ? data.tags : []
-    tags.value = all.sort((a, b) => a.name.localeCompare(b.name))
-  } catch (err) {
-    error.value = err.response?.data?.message || err.response?.data?.error || err.message
-  }
-}
-async function loadMods(){
-  try{
-    const {data}=await axios.get(`/topics/${topicId.value}/moderators`)
-    moderators.value=Array.isArray(data.moderators) ? data.moderators : []
-  }catch (err) {
-    error.value = err.response?.data?.message || err.response?.data?.error || err.message
-  }
-}
-
-async function promoteMod(){
-  try{
-    await axios.post(`/topics/${topicId.value}/promote`,{email:promoteEmail.value})
-    promoteEmail.value=""
-    await loadMods()
-  }catch (err) {
-    error.value = err.response?.data?.message || err.response?.data?.error || err.message
-  }
-}
-async function demoteMod(userId){
-  try{
-    await axios.post(`/topics/${topicId.value}/demote`,{userId:userId})
-    await loadMods()
-    
-  }catch (err) {
-    error.value = err.response?.data?.message || err.response?.data?.error || err.message
-  }
-}
-
-
-async function loadTopic() {
-  try {
-    const [topicRes, subtopicsRes] = await Promise.all([
+    const [topicRes, postsRes, tagsRes, allPostsRes] = await Promise.all([
       axios.get(`/topics/${topicId.value}`),
-      axios.get('/topics/all', { params: { parentId: topicId.value } })
+      fetchPosts(), 
+      axios.get('/tags'),
+      axios.get(`/posts/topic/${topicId.value}/all`).catch(() => ({ data: [] }))
     ])
+
     topic.value = topicRes.data
     editName.value = topicRes.data.name
     editDescription.value = topicRes.data.description
-    subtopics.value = Array.isArray(subtopicsRes.data) ? subtopicsRes.data : []
-  } catch (err) {
-    error.value = err.response?.data?.message || err.response?.data?.error || err.message
-  }
-}
+    
+    // Subtopics
+    const subRes = await axios.get('/topics/all', { params: { parentId: topicId.value } })
+    subtopics.value = subRes.data || []
+    
+    // Posts
+    posts.value = postsRes.items || []
+    total.value = postsRes.total || 0
+    
+    // Tag
+    tags.value = (tagsRes.data.tags || []).sort((a,b) => a.name.localeCompare(b.name))
+    canModerate.value = !!topicRes.data.canModerate
+    linkablePosts.value = allPostsRes.data || []
 
-async function loadPosts() {
-  loading.value = true
-  error.value = ''
-  let didLoad = false
-  try {
-    const { data } = await axios.get(`/posts/topic/${topicId.value}`, {
-      params: { sort: sort.value,page:page.value,limit:limit.value},
-    })
-    total.value=data.total || 0;
-    posts.value = data.items || []
-    didLoad = true
+    socket.emit('join', topicId.value)
+
   } catch (err) {
-    error.value = err.response?.data?.message || err.response?.data?.error || err.message
+    error.value = err.response?.data?.message || err.message
   } finally {
     loading.value = false
-  }
-  if (didLoad) {
     await nextTick()
-    document.querySelectorAll('pre code').forEach((el) => {
-      hljs.highlightElement(el)
-    })
-    }
-  }
-
-
-async function loadLinkablePosts() {
-  try {
-    const { data } = await axios.get(`/posts/topic/${topicId.value}/all`)
-    linkablePosts.value = data || []
-  } catch (err) {
-    console.error('Failed to load linkable posts', err)
+    highlightCode()
   }
 }
 
-const totalPages=computed(()=>Math.max(1,Math.ceil(total.value/limit.value)))
+function fetchPosts() {
+  return axios.get(`/posts/topic/${topicId.value}`, {
+      params: { sort: sort.value, page: page.value, limit: limit.value},
+    }).then(r => r.data)
+}
+
+
+watch(topicId, (newId) => {
+    if(!newId) router.push('/topics')
+    else initTopicData()
+}, { immediate: true })
+
+watch(sort, () => { page.value=1; reloadPosts() })
 
 
 
-async function createPost() {
-  if (!title.value || !content.value) {
-    error.value = 'Title and content are required.'
-    return false
-  }
+async function createSubtopic() {
   try {
-    await axios.post(`/posts/topic/${topicId.value}`, {
-      title: title.value,
-      content: content.value,
-      code: code.value,
-      tags: selectedTags.value,
-      linkedPostIds: linkedPostIds.value,
-    })
-    title.value = ''
-    content.value = ''
-    code.value = ''
-    selectedTags.value = []
-    linkedPostIds.value = []
-    await loadPosts()
-    return true
-  } catch (err) {
-    error.value = err.response?.data?.message || err.response?.data?.error || err.message
-    return false
-  }
+    await axios.post(`/topics/${topicId.value}/create`, { name: newSubtopicName.value, description: newSubtopicDesc.value })
+    showSubtopicForm.value = false
+    newSubtopicName.value = ''
+    newSubtopicDesc.value = ''
+    const subRes = await axios.get('/topics/all', { params: { parentId: topicId.value } })
+    subtopics.value = subRes.data || []
+  } catch (err) { alert(err.response?.data?.message || err.message) }
+}
+
+async function closeTopic() { await apiAction(() => axios.post(`/topics/${topicId.value}/close`)) }
+async function openTopic() { await apiAction(() => axios.post(`/topics/${topicId.value}/open`)) }
+async function hideTopic() { await apiAction(() => axios.post(`/topics/${topicId.value}/hide`)) }
+async function unhideTopic() { await apiAction(() => axios.post(`/topics/${topicId.value}/unhide`)) }
+
+async function apiAction(fn) {
+    try { await fn(); await initTopicData(); } 
+    catch(err) { error.value = err.response?.data?.message || err.message }
 }
 
 async function submitPost() {
-  const ok = await createPost()
-  if (ok) composerOpen.value = false
+  if (!title.value || !content.value) return;
+  try {
+    await axios.post(`/posts/topic/${topicId.value}`, {
+      title: title.value, content: content.value, code: code.value,
+      tags: selectedTags.value, linkedPostIds: linkedPostIds.value
+    })
+    composerOpen.value = false
+    title.value = ''; content.value = ''; code.value = ''; selectedTags.value = []; linkedPostIds.value = []
+    
+    
+    page.value = 1
+    sort.value = 'latest'
+    await reloadPosts()
+  } catch (err) { error.value = err.response?.data?.message || err.message }
+}
+
+async function reloadPosts() {
+    loading.value = true
+    newPostsPending.value = 0 
+    try {
+        const data = await fetchPosts()
+        posts.value = data.items || []
+        total.value = data.total || 0
+        await nextTick()
+        highlightCode()
+    } catch(err) { console.error(err) } 
+    finally { loading.value = false }
+}
+
+async function changePage(dir) {
+    if (dir === 'next' && page.value < totalPages.value) page.value++
+    else if (dir === 'prev' && page.value > 1) page.value--
+    await reloadPosts()
 }
 
 
+async function toggleModView(){ modView.value=!modView.value; if(modView.value) loadMods() }
+async function toggleBlockView(){ 
+    blocksView.value=!blocksView.value; 
+    if(blocksView.value){ loadBlocks(); loadTopicChildren() } 
+}
+
+async function loadMods(){
+    try { 
+        const {data} = await axios.get(`/topics/${topicId.value}/moderators`)
+        moderators.value = data.moderators 
+    } catch(err) { modError.value = err.message }
+}
+async function loadBlocks(){
+    try {
+        const {data} = await axios.get(`/topics/${topicId.value}/blocks`)
+        blocks.value = data.blocks
+    } catch(err) { modError.value = err.message }
+}
+async function loadTopicChildren(){
+    try {
+        const {data} = await axios.get('/topics/all', { params: { parentId: topicId.value } })
+        topicChildren.value = data || []
+    } catch(err) {} 
+}
+
+async function promoteMod(){ await modAction(() => axios.post(`/topics/${topicId.value}/promote`, {email: promoteEmail.value})); promoteEmail.value=''; loadMods() }
+async function demoteMod(uid){ await modAction(() => axios.post(`/topics/${topicId.value}/demote`, {userId: uid})); loadMods() }
+async function blockUser(){ await modAction(() => axios.post(`/topics/${topicId.value}/block`, {email: blockEmail.value, reason: blockReason.value, allowedTopicIds: allowedTopics.value})); blockEmail.value=''; loadBlocks() }
+async function unblockUser(email){ await modAction(() => axios.post(`/topics/${topicId.value}/unblock`, {email})); loadBlocks() }
+
+async function modAction(fn) {
+    modError.value = ''
+    try { await fn() } catch(err) { modError.value = err.response?.data?.message || err.message }
+}
+
+async function deletePost(post){
+    if(!confirm("Delete post?")) return;
+    try { await axios.delete(`/posts/${post._id}`); await reloadPosts() }
+    catch(err) { error.value = err.message }
+}
 
 async function saveTopicChanges() {
-  error.value = ''
-  try {
-    await axios.patch(`/topics/${topicId.value}`, {
-      name: editName.value,
-      description: editDescription.value,
-    })
-    await loadTopic()
-    editMode.value = false
-  } catch (err) {
-    error.value = err.response?.data?.message || err.response?.data?.error || err.message
-  }
+    try { 
+        await axios.patch(`/topics/${topicId.value}`, { name: editName.value, description: editDescription.value })
+        topic.value.name = editName.value; topic.value.description = editDescription.value
+        editMode.value = false 
+    } catch(err) { error.value = err.message }
 }
 
 function toggleEditMode() {
-  editMode.value = !editMode.value
-  if (editMode.value && topic.value) {
-    editName.value = topic.value.name
-    editDescription.value = topic.value.description
-  }
+    editMode.value = !editMode.value
+    if(editMode.value && topic.value) { editName.value = topic.value.name; editDescription.value = topic.value.description }
 }
 
-async function toggleModView(){
-  modView.value=!modView.value;
-  if(modView.value){
-    await loadMods()
-  }
-}
+function handleReply(post) { linkedPostIds.value = [post._id]; composerOpen.value = true }
 
-async function toggleBlockView(){
-  blocksView.value=!blocksView.value;
-  if(blocksView.value){
-    await loadBlocks()
-    await loadChildren()
-  }
-}
-function changePage(direction) {
-  if (direction === 'next' && page.value < totalPages.value) {
-    page.value += 1
-  } else if (direction === 'prev' && page.value > 1) {
-    page.value -= 1
-  }
-  loadPosts()
-}
-
-function handleReply(post) {
-  linkedPostIds.value = [post._id]
-  composerOpen.value = true
-}
-
-async function navigateToPost(postId) {
-  
-  const found = posts.value.find(p => p._id === postId)
-  if (found) {
-    scrollToPost(postId)
-  } else {
-    try {
-      const { data } = await axios.get(`/posts/topic/${topicId.value}/post/${postId}/page`, {
-        params: { sort: sort.value, limit: limit.value }
-      })
-      if (data.page) {
-        page.value = data.page
-        await loadPosts()
-      
-        await nextTick()
-        scrollToPost(postId)
-      }
-    } catch (err) {
-      console.error('Failed navigateToPost:', err)
-      const msg = err.response?.data?.message || err.message
-      error.value = `Could not find post location: ${msg}`
-    }
-  }
+async function navigateToPost(pid) {
+    const found = posts.value.find(p => p._id === pid)
+    if(found) { scrollToPost(pid) }
+    else { alert("Post is not on current page.") }
 }
 
 function scrollToPost(id) {
-  const el = document.getElementById('post-' + id)
-  if (el) {
-    el.scrollIntoView({ behavior: 'smooth', block: 'center' })
-    el.style.transition = 'background-color 0.5s'
-    const originalBg = el.style.backgroundColor
-    el.style.backgroundColor = 'rgba(255, 255, 0, 0.2)'
-    setTimeout(() => {
-      el.style.backgroundColor = originalBg
-    }, 2000)
-  }
+    const el = document.getElementById('post-' + id)
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+}
+
+function highlightCode() {
+  document.querySelectorAll('pre code').forEach((el) => { hljs.highlightElement(el) })
 }
 
 
-
-
-
-watch(topicId, async (id) => {
-  if (!id) {
-    router.push('/topics')
-    return
-  }
-  await loadTopic()
-  await loadPosts()
-  await loadLinkablePosts()
-  await loadCanModerate()
-  selectedTags.value = []
-  await loadTags()
-  socket.connect()
-  socket.emit('join', topicId.value)
-
-}, { immediate: true })
-
-
-onMounted(()=>{
-  socket.on('postCreated', (post) => {
-    loadPosts()
-    loadLinkablePosts()
-  })
-  socket.on('postLiked', ({ postId, likesCount }) => {
-    const post = posts.value.find(p => p._id === postId)
-    if (post) post.likesCount = likesCount
-  })
-  socket.on('topicCreated', (newTopic) => {
-    if (newTopic.parentId === topicId.value) {
-      subtopics.value.push(newTopic)
-    }
-  })
+onMounted(() => {
+    socket.on('postCreated', () => {
+       
+        if (page.value === 1) reloadPosts()
+        else newPostsPending.value++
+    })
+    socket.on('topicCreated', (t) => { if(t.parentId === topicId.value) subtopics.value.push(t) })
+    socket.on('topicLiked', ({ topicId: tid, likesCount }) => {
+        if (topic.value?._id === tid) topic.value.likesCount = likesCount
+        const s = subtopics.value.find(t => t._id === tid)
+        if(s) s.likesCount = likesCount
+    })
 })
 
-watch(sort,()=>{
-  page.value=1;
-  loadPosts()
-})
+function toggleTopicLike() { toggleLike(topic.value) }
+function togglePostLike(p) { toggleLike(p, 'posts') }
+
 </script>
 
 <template>
@@ -536,6 +355,7 @@ watch(sort,()=>{
       :moderators="moderators"
       :blocks="blocks"
       :topic-children="topicChildren"
+      :error="modError"
       v-model:promote-email="promoteEmail"
       v-model:block-email="blockEmail"
       v-model:block-reason="blockReason"
@@ -571,6 +391,10 @@ watch(sort,()=>{
       <button v-else class="btn" type="button" @click="composerOpen = true">New post</button>
     </div>
 
+    <div v-if="newPostsPending > 0" class="info-banner" @click="page = 1; reloadPosts(); newPostsPending = 0">
+      {{ newPostsPending }} new post(s). Click to load latest.
+    </div>
+
     <PostList
       :posts="posts"
       :loading="loading"
@@ -582,10 +406,13 @@ watch(sort,()=>{
       @navigate-to-post="navigateToPost"
       @reply-to-post="handleReply"
     />
-    <div>
-      <button :disabled="page <=1" @click="changePage('prev')">Prev</button>
-      <button :disabled="page>=totalPages" @click="changePage('next')">Next</button>
-
+    <div v-if="totalPages > 1 || total > 0" class="flex justify-center items-center gap-4 mt-8 mb-8">
+      <button class="btn ghost" :disabled="page <= 1" @click="changePage('prev')">Previous</button>
+      <div class="muted text-sm flex flex-col items-center">
+        <span>Page {{ page }} of {{ totalPages || 1 }}</span>
+        <span class="text-xs opacity-75">({{ total }} posts)</span>
+      </div>
+      <button class="btn ghost" :disabled="page >= totalPages" @click="changePage('next')">Next</button>
     </div>
 
     <div class="divider"></div>
@@ -617,6 +444,22 @@ watch(sort,()=>{
 </template>
 
 <style scoped>
+.info-banner {
+  background: var(--accent);
+  color: white;
+  text-align: center;
+  padding: 10px;
+  border-radius: 8px;
+  margin-bottom: 20px;
+  cursor: pointer;
+  font-weight: 500;
+  box-shadow: 0 4px 12px rgba(var(--accent-rgb), 0.3);
+  transition: transform 0.2s;
+}
+.info-banner:hover {
+  transform: translateY(-2px);
+}
+
 .subtopic-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
@@ -660,6 +503,3 @@ watch(sort,()=>{
   }
 }
 </style>
-
-
-

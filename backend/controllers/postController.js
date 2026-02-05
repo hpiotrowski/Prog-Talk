@@ -4,45 +4,39 @@ const Post = require('../schemas/Post');
 const Topic = require('../schemas/Topic');
 const User = require('../schemas/User');
 const requireAuth = require('../middleware/requireAuth');
+const checkTopicAccess = require('../middleware/checkTopicAccess');
 const checkTopicBlock = require('../middleware/checkTopicBlock');
+const checkTopicOpen = require('../middleware/checkTopicOpen');
 const isApproved = require('../middleware/isApproved');
+const { isAdminUser } = require('../utils/adminHelper');
 
-async function isAdminUser(userId) {
-    const user = await User.findById(userId).select('role');
-    return !!(user && user.role === 'admin');
-}
 
-router.get('/topic/:id', requireAuth, isApproved, async (req, res) => {
+router.get('/topic/:id', requireAuth, isApproved, checkTopicAccess, async (req, res) => {
     const { page = '1', limit = '20' } = req.query;
     const order = req.query.sort
-    let createdAtSort = -1
+    let createdAtSort = -1 //-1 od najnowszych
     if (order === 'latest') { createdAtSort = -1 } else if (order === 'oldest') { createdAtSort = 1 }
     const pageNum = Math.max(parseInt(page, 10) || 1, 1);
     const limitNum = Math.min(Math.max(parseInt(limit, 10) || 20, 1), 100);
 
     try {
-        const topic = await Topic.findById(req.params.id).select('isHidden');
-        if (!topic) {
-            return res.status(404).json({ message: 'Topic not found' });
-        }
+        //admin widzi wiecej
         const admin = await isAdminUser(req.user.id);
-        if (topic.isHidden && !admin) {
-            return res.status(403).json({ message: 'Topic is hidden' });
-        }
-
         const filter = { topicId: req.params.id };
         if (!admin) filter.isDeleted = false;
+
         const [items, total] = await Promise.all([
             Post.find(filter)
                 .sort({ createdAt: createdAtSort })
                 .skip((pageNum - 1) * limitNum)
                 .limit(limitNum)
-                .populate('linkedPostIds', 'title')
-                .populate('authorId', 'username')
+                .populate('linkedPostIds', 'title') //tytuly linkownaych
+                .populate('authorId', 'username') //username autora
                 .lean(),
             Post.countDocuments(filter),
         ]);
 
+        //dto, nie przesylamy listy id likes
         const userId = req.user.id;
         const mappedItems = items.map((post) => {
             const likes = Array.isArray(post.likes) ? post.likes : [];
@@ -61,18 +55,9 @@ router.get('/topic/:id', requireAuth, isApproved, async (req, res) => {
     }
 });
 
-router.get('/topic/:id/all', requireAuth, isApproved, async (req, res) => {
+
+router.get('/topic/:id/all', requireAuth, isApproved, checkTopicAccess, async (req, res) => {
     try {
-        const topic = await Topic.findById(req.params.id).select('isHidden');
-        if (!topic) {
-            return res.status(404).json({ message: 'Topic not found' });
-        }
-        if (topic.isHidden) {
-            const admin = await isAdminUser(req.user.id);
-            if (!admin) {
-                return res.status(403).json({ message: 'Topic is hidden' });
-            }
-        }
         const posts = await Post.find({ topicId: req.params.id, isDeleted: false })
             .select('title')
             .sort({ createdAt: -1 })
@@ -84,41 +69,39 @@ router.get('/topic/:id/all', requireAuth, isApproved, async (req, res) => {
     }
 });
 
+
 router.get('/topic/:topicId/post/:postId/page', requireAuth, isApproved, async (req, res) => {
     const { limit = '20', sort = 'latest' } = req.query;
     const limitNum = Math.min(Math.max(parseInt(limit, 10) || 20, 1), 100);
 
     try {
+
         const post = await Post.findById(req.params.postId);
         const admin = await isAdminUser(req.user.id);
         if (!post || (post.isDeleted && !admin)) {
             return res.status(404).json({ message: 'Post not found' });
         }
 
-
         if (post.topicId.toString() !== req.params.topicId) {
             return res.status(400).json({ message: 'Post does not belong to this topic' });
         }
 
+
         const topic = await Topic.findById(req.params.topicId).select('isHidden');
-        if (topic && topic.isHidden) {
-            const admin = await isAdminUser(req.user.id);
-            if (!admin) {
-                return res.status(403).json({ message: 'Topic is hidden' });
-            }
+        if (topic && topic.isHidden && !admin) {
+            return res.status(403).json({ message: 'Topic is hidden' });
         }
 
         const filter = { topicId: req.params.topicId };
         if (!admin) filter.isDeleted = false;
         let position = 0;
-
+        //ile postow nowszych/starszych od target
         if (sort === 'latest') {
             position = await Post.countDocuments({
                 ...filter,
                 createdAt: { $gt: post.createdAt }
             });
         } else {
-
             position = await Post.countDocuments({
                 ...filter,
                 createdAt: { $lt: post.createdAt }
@@ -134,27 +117,14 @@ router.get('/topic/:topicId/post/:postId/page', requireAuth, isApproved, async (
     }
 });
 
-router.post('/topic/:id', requireAuth, isApproved, checkTopicBlock, async (req, res) => {
+
+router.post('/topic/:id', requireAuth, isApproved, checkTopicAccess, checkTopicOpen, checkTopicBlock, async (req, res) => {
     const { title, content, code, tags, linkedPostIds } = req.body;
     if (!title || !content) {
         return res.status(400).json({ message: 'title and content are required' });
     }
 
     try {
-        const topic = await Topic.findById(req.params.id).select('isHidden isClosed');
-        if (!topic) {
-            return res.status(404).json({ message: 'Topic not found' });
-        }
-        if (topic.isHidden) {
-            const admin = await isAdminUser(req.user.id);
-            if (!admin) {
-                return res.status(403).json({ message: 'Topic is hidden' });
-            }
-        }
-        if (topic.isClosed) {
-            return res.status(403).json({ message: 'Topic is closed' });
-        }
-
         const post = new Post({
             title,
             content,

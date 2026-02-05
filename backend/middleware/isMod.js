@@ -17,7 +17,7 @@ async function isMod(req, res, next) {
         const topic = await Topic.findById(req.params.id).select('ancestors');
         if (!topic) return res.status(404).json({ message: 'Topic not found' });
 
-        // Blocked users lose moderation rights
+
         const isBlocked = await TopicBlock.exists({
             topicId: { $in: [topic._id, ...topic.ancestors] },
             userId: req.user.id,

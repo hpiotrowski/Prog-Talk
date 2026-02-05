@@ -32,9 +32,18 @@ router.patch('/profile/:id', requireAuth, async (req, res) => {
         if (!user) {
             return res.status(404).json({ message: 'User not found' });
         }
-        if (username !== undefined) user.username = username;
+        if (username !== undefined) {
+
+            if (username !== user.username) {
+                const exist = await User.findOne({ username });
+                if (exist) {
+                    return res.status(409).json({ message: 'Username already taken' });
+                }
+                user.username = username;
+            }
+        }
         await user.save();
-        res.json({ message: 'Profile updated' });
+        res.json({ message: 'Profile updated', user: { id: user.id, username: user.username, email: user.email } });
     } catch (error) {
         console.error('Error:', error);
         res.status(500).json({ error: 'Server error' });
@@ -67,57 +76,7 @@ router.patch('/password', requireAuth, async (req, res) => {
     }
 });
 
-router.post('/approve',isAdmin,async(req,res)=>{
-    try {
-        const user = await User.findById(req.body.userId);
-        user.registrationStatus = 'approved';
-        await user.save();
-        res.json({ message: 'User approved' });
-    } catch (error) {
-        console.error('Error:', error);
-        res.status(500).json({ error: 'Server error' });
-    }
-});
 
-router.post('/reject',isAdmin,async(req,res)=>{
-    try {
-        const user = await User.findById(req.body.userId);
-        user.registrationStatus = 'rejected';
-        await user.save();
-        res.json({ message: 'User rejected' });
-    } catch (error) {
-        console.error('Error:', error);  
-        res.status(500).json({ error: 'Server error' });
-    }
-});
-
-router.post('/ban',isAdmin,async(req,res)=>{
-    try {
-        const user = await User.findById(req.body.userId);
-        user.isBanned = true;
-        user.bannedAt = new Date();
-        user.bannedBy = req.user.id;
-        await user.save();
-        res.json({ message: 'User banned' });
-    } catch (error) {
-        console.error('Error:', error);
-        res.status(500).json({ error: 'Server error' });
-    }
-});
-
-router.post('/unban',isAdmin,async(req,res)=>{
-    try {
-        const user = await User.findById(req.body.userId);
-        user.isBanned = false;
-        user.bannedAt = null;
-        user.bannedBy = null;
-        await user.save();
-        res.json({ message: 'User unbanned' });
-    } catch (error) {
-        console.error('Error:', error);
-        res.status(500).json({ error: 'Server error' });
-    }
-});
 
 
 module.exports = router;

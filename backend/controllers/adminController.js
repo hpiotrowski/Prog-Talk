@@ -16,14 +16,14 @@ router.get('/registrations', isAdmin, isApproved, async (req, res) => {
 
         const filter = { registrationStatus: status };
         if (search) {
-            const regex = new RegExp(search, 'i');
+            const regex = new RegExp(search, 'i');//wyr refularne i=ignorowanie wielkosci
             filter.$or = [{ username: regex }, { email: regex }];
         }
 
         const [users, total] = await Promise.all([
             User.find(filter)
-                .select('-password')
-                .sort({ createdAt: -1 })
+                .select('-password') //nie pobieraj hasla
+                .sort({ createdAt: -1 }) //sortowanie po datie stworzenia
                 .skip((page - 1) * limit)
                 .limit(limit),
             User.countDocuments(filter),
@@ -47,7 +47,7 @@ router.post('/registrations/:id/approve', isAdmin, isApproved, async (req, res) 
         user.approvedBy = req.user.id;
         await user.save();
 
-
+        //powiadomienia
         const admins = await User.find({ role: 'admin' }).select('_id');
         const notifs = admins.map(admin => ({
             userId: admin._id,
@@ -77,7 +77,7 @@ router.post('/registrations/:id/reject', isAdmin, isApproved, async (req, res) =
         user.isActive = false;
         await user.save();
 
-
+        //powiadomienia
         const admins = await User.find({ role: 'admin' }).select('_id');
         const notifs = admins.map(admin => ({
             userId: admin._id,
@@ -85,7 +85,7 @@ router.post('/registrations/:id/reject', isAdmin, isApproved, async (req, res) =
             message: `User rejected: ${user.username} (${user.email})`,
         }));
         await Notification.insertMany(notifs);
-
+        //socket
         const io = req.app.get('io');
         if (io) {
             io.to('admins').emit('admin:registration-rejected', { username: user.username, email: user.email });
@@ -115,6 +115,8 @@ router.post('/users/:id/ban', isAdmin, isApproved, async (req, res) => {
         user.bannedBy = req.user.id;
         user.banReason = reason || '';
         await user.save();
+
+
         res.json({ message: 'User banned' });
     } catch (error) {
         console.error('Error:', error);
