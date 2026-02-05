@@ -1,31 +1,13 @@
 <script setup>
-import { computed } from 'vue'
+
 
 const props = defineProps({
-  title: {
-    type: String,
-    default: '',
-  },
-  content: {
-    type: String,
-    default: '',
-  },
-  code: {
-    type: String,
-    default: '',
-  },
+
   tags: {
     type: Array,
     default: () => [],
   },
-  selectedTags: {
-    type: Array,
-    default: () => [],
-  },
-  linkedPostIds: {
-    type: Array,
-    default: () => [],
-  },
+
   posts: {
     type: Array,
     default: ()=>[]
@@ -33,38 +15,15 @@ const props = defineProps({
 })
 
 const emit = defineEmits([
-  'update:title',
-  'update:content',
-  'update:code',
-  'update:selectedTags',
-  'update:linkedPostIds',
+
   'submit',
 ])
 
-const titleModel = computed({
-  get: () => props.title,
-  set: (value) => emit('update:title', value),
-})
-
-const contentModel = computed({
-  get: () => props.content,
-  set: (value) => emit('update:content', value),
-})
-
-const codeModel = computed({
-  get: () => props.code,
-  set: (value) => emit('update:code', value),
-})
-
-const selectedTagsModel = computed({
-  get: () => props.selectedTags,
-  set: (value) => emit('update:selectedTags', value),
-})
-
-const linkedPostIdsModel = computed({
-  get: () => props.linkedPostIds,
-  set: (value) => emit('update:linkedPostIds', value),
-})
+const title = defineModel('title', { default: '' })
+const content = defineModel('content', { default: '' })
+const code = defineModel('code', { default: '' })
+const selectedTags = defineModel('selectedTags', { default: () => [] })
+const linkedPostIds = defineModel('linkedPostIds', { default: () => [] })
 
 function onSubmit() {
   emit('submit')
@@ -75,19 +34,19 @@ function onSubmit() {
   <form class="stack" @submit.prevent="onSubmit">
     <label class="label">
       Title
-      <input v-model="titleModel" required />
+      <input v-model="title" required />
     </label>
     <label class="label">
       Content
-      <textarea v-model="contentModel" required></textarea>
+      <textarea v-model="content" required></textarea>
     </label>
     <label class="label">
       Code
-      <textarea v-model="codeModel"></textarea>
+      <textarea v-model="code"></textarea>
     </label>
     <label v-if="tags.length" class="label">
       Tags
-      <select v-model="selectedTagsModel" multiple>
+      <select v-model="selectedTags" multiple>
         <option v-for="tag in tags" :key="tag._id" :value="tag._id">
           {{ tag.name }}
         </option>
@@ -97,7 +56,7 @@ function onSubmit() {
 
     <label v-if="posts.length" class="label">
       Link Posts
-      <select v-model="linkedPostIdsModel" multiple>
+      <select v-model="linkedPostIds" multiple>
         <option v-for="post in posts" :key="post._id" :value="post._id">
            {{ post.title }}
         </option>

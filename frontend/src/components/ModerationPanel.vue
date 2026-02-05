@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { ref } from 'vue'
 
 const props = defineProps({
   canModerate: {
@@ -18,30 +18,17 @@ const props = defineProps({
     type: Array,
     default: () => [],
   },
-  promoteEmail: {
-    type: String,
-    default: '',
-  },
+
   blocks: {
     type: Array,
     default: () => [],
   },
-  blockEmail: {
-    type: String,
-    default: '',
-  },
-  blockReason: {
-    type: String,
-    default: '',
-  },
+
   topicChildren: {
     type: Array,
     default: () => [],
   },
-  allowedTopics: {
-    type: Array,
-    default: () => [],
-  },
+
   error: {
     type: String,
     default: '',
@@ -55,10 +42,7 @@ const emit = defineEmits([
   'demote',
   'block',
   'unblock',
-  'update:promoteEmail',
-  'update:blockEmail',
-  'update:blockReason',
-  'update:allowedTopics',
+
 ])
 
 const panelOpen = ref(false)
@@ -75,25 +59,10 @@ function closePanel() {
   blockOpen.value = false
 }
 
-const promoteEmailModel = computed({
-  get: () => props.promoteEmail,
-  set: (value) => emit('update:promoteEmail', value),
-})
-
-const blockEmailModel = computed({
-  get: () => props.blockEmail,
-  set: (value) => emit('update:blockEmail', value),
-})
-
-const blockReasonModel = computed({
-  get: () => props.blockReason,
-  set: (value) => emit('update:blockReason', value),
-})
-
-const allowedTopicsModel = computed({
-  get: () => props.allowedTopics,
-  set: (value) => emit('update:allowedTopics', value),
-})
+const promoteEmail = defineModel('promoteEmail', { default: '' })
+const blockEmail = defineModel('blockEmail', { default: '' })
+const blockReason = defineModel('blockReason', { default: '' })
+const allowedTopics = defineModel('allowedTopics', { default: () => [] })
 
 function onPromote() {
   emit('promote')
@@ -204,7 +173,7 @@ function onUnblock(email) {
         <form class="stack" @submit.prevent="onPromote">
           <label class="label">
             User email
-            <input v-model="promoteEmailModel" type="email" required />
+            <input v-model="promoteEmail" type="email" required />
           </label>
           <button class="btn" type="submit">Promote</button>
         </form>
@@ -222,17 +191,17 @@ function onUnblock(email) {
         <form class="stack" @submit.prevent="onBlock">
           <label class="label">
             Email
-            <input v-model="blockEmailModel" type="email" required />
+            <input v-model="blockEmail" type="email" required />
           </label>
           <label class="label">
             Reason
-            <input v-model="blockReasonModel" type="text" />
+            <input v-model="blockReason" type="text" />
           </label>
           <div v-if="topicChildren.length" class="stack">
             <div class="muted">Allow access to subtopic</div>
             <div class="list">
               <label v-for="child in topicChildren" :key="child._id" class="label inline">
-                <input type="checkbox" :value="child._id" v-model="allowedTopicsModel" />
+                <input type="checkbox" :value="child._id" v-model="allowedTopics" />
                 {{ child.name }}
               </label>
             </div>

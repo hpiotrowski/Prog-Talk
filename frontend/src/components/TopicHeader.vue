@@ -1,5 +1,5 @@
 <script setup>
-import { computed } from 'vue'
+
 
 const props = defineProps({
   topic: {
@@ -14,32 +14,17 @@ const props = defineProps({
     type: Boolean,
     default: false,
   },
-  editName: {
-    type: String,
-    default: '',
-  },
-  editDescription: {
-    type: String,
-    default: '',
-  },
+
 })
 
 const emit = defineEmits([
   'toggle-edit',
-  'update:editName',
-  'update:editDescription',
+
   'save',
 ])
 
-const editNameModel = computed({
-  get: () => props.editName,
-  set: (value) => emit('update:editName', value),
-})
-
-const editDescriptionModel = computed({
-  get: () => props.editDescription,
-  set: (value) => emit('update:editDescription', value),
-})
+const editName = defineModel('editName', { default: '' })
+const editDescription = defineModel('editDescription', { default: '' })
 
 function onSave() {
   emit('save')
@@ -84,11 +69,11 @@ function onSave() {
     <h3 style="margin:0">Edit Topic</h3>
     <label class="label">
       Name
-      <input v-model="editNameModel" required />
+      <input v-model="editName" required />
     </label>
     <label class="label">
       Description
-      <textarea v-model="editDescriptionModel" required></textarea>
+      <textarea v-model="editDescription" required></textarea>
     </label>
     <div class="flex gap-2 justify-end">
         <button class="btn ghost" type="button" @click="$emit('toggle-edit')">Cancel</button>
