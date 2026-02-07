@@ -30,7 +30,11 @@ router.get('/topic/:id', requireAuth, isApproved, checkTopicAccess, async (req, 
                 .sort({ createdAt: createdAtSort })
                 .skip((pageNum - 1) * limitNum)
                 .limit(limitNum)
-                .populate('linkedPostIds', 'title') //tytuly linkownaych
+                .populate({
+                    path: 'linkedPostIds',
+                    select: 'title content createdAt authorId',
+                    populate: { path: 'authorId', select: 'username' }
+                })
                 .populate('authorId', 'username') //username autora
                 .lean(),
             Post.countDocuments(filter),

@@ -17,9 +17,11 @@ const router = useRouter()
 const { toggleLike } = useLikes()
 
 const topic = ref(null)
-const posts = ref([])
+const postListRef = ref(null)
 const loading = ref(false)
 const error = ref('')
+const newPostsPending = ref(0)
+
 
 
 
@@ -42,14 +44,8 @@ const editName = ref('')
 const editDescription = ref('')
 
 // Pagination / Sorting
-const page = ref(1)
-const limit = ref(5)
-const total = ref(0)
-const sort = ref('latest')
-const newPostsPending = ref(0) 
-
 const topicId = computed(() => route.params.id)
-const totalPages = computed(() => Math.max(1, Math.ceil(total.value / limit.value)))
+
 
 // dane
 async function initTopicData() {
@@ -61,7 +57,7 @@ async function initTopicData() {
   try {
     const [topicRes, postsRes, tagsRes, allPostsRes] = await Promise.all([
       axios.get(`/topics/${topicId.value}`),
-      fetchPosts(), 
+      axios.get(`/topics/${topicId.value}`),
       axios.get('/tags'),
       axios.get(`/posts/topic/${topicId.value}/all`).catch(() => ({ data: [] }))
     ])
@@ -69,12 +65,6 @@ async function initTopicData() {
     topic.value = topicRes.data
     editName.value = topicRes.data.name
     editDescription.value = topicRes.data.description
-    
-
-    
-    // Posts
-    posts.value = postsRes.items || []
-    total.value = postsRes.total || 0
     
     // Tag
     tags.value = (tagsRes.data.tags || []).sort((a,b) => a.name.localeCompare(b.name))
@@ -90,11 +80,6 @@ async function initTopicData() {
   }
 }
 
-function fetchPosts() {
-  return axios.get(`/posts/topic/${topicId.value}`, {
-      params: { sort: sort.value, page: page.value, limit: limit.value},
-    }).then(r => r.data)
-}
 
 
 watch(topicId, (newId) => {
@@ -102,7 +87,7 @@ watch(topicId, (newId) => {
     else initTopicData()
 }, { immediate: true })
 
-watch(sort, () => { page.value=1; reloadPosts() })
+
 
 
 
@@ -128,35 +113,16 @@ async function submitPost() {
     composerOpen.value = false
     title.value = ''; content.value = ''; code.value = ''; selectedTags.value = []; linkedPostIds.value = []
     
-    
-    page.value = 1
-    sort.value = 'latest'
-    await reloadPosts()
+    postListRef.value?.refresh()
   } catch (err) { error.value = err.response?.data?.message || err.message }
-}
-
-async function reloadPosts() {
-    loading.value = true
-    newPostsPending.value = 0 
-    try {
-        const data = await fetchPosts()
-        posts.value = data.items || []
-        total.value = data.total || 0
-    } catch(err) { console.error(err) } 
-    finally { loading.value = false }
-}
-
-async function changePage(dir) {
-    if (dir === 'next' && page.value < totalPages.value) page.value++
-    else if (dir === 'prev' && page.value > 1) page.value--
-    await reloadPosts()
 }
 
 async function deletePost(post){
     if(!confirm("Delete post?")) return;
-    try { await axios.delete(`/posts/${post._id}`); await reloadPosts() }
+    try { await axios.delete(`/posts/${post._id}`); postListRef.value?.refresh() }
     catch(err) { error.value = err.message }
 }
+
 
 async function saveTopicChanges() {
     try { 
@@ -174,10 +140,9 @@ function toggleEditMode() {
 function handleReply(post) { linkedPostIds.value = [post._id]; composerOpen.value = true }
 
 async function navigateToPost(pid) {
-    const found = posts.value.find(p => p._id === pid)
-    if(found) { scrollToPost(pid) }
-    else { alert("Post is not on current page.") }
+    scrollToPost(pid)
 }
+
 
 function scrollToPost(id) {
     const el = document.getElementById('post-' + id)
@@ -187,11 +152,10 @@ function scrollToPost(id) {
 
 onMounted(() => {
     socket.on('postCreated', () => {
-       
-        if (page.value === 1) reloadPosts()
-        else newPostsPending.value++
+        postListRef.value?.refresh()
     })
     socket.on('topicLiked', ({ topicId: tid, likesCount }) => {
+
         if (topic.value?._id === tid) topic.value.likesCount = likesCount
     })
 })
@@ -236,13 +200,7 @@ function togglePostLike(p) { toggleLike(p, 'posts') }
     </div>
 
     <div class="toolbar">
-      <label class="label inline">
-        Sort
-        <select v-model="sort">
-          <option value="latest">Latest</option>
-          <option value="oldest">Oldest</option>
-        </select>
-      </label>
+      <div style="flex:1"></div>
       <button class="btn ghost" type="button" @click="toggleTopicLike">
         {{ topic?.likedByMe ? 'Unlike' : 'Like' }} ({{ topic?.likesCount ?? 0 }})
       </button>
@@ -251,29 +209,16 @@ function togglePostLike(p) { toggleLike(p, 'posts') }
       <button v-else class="btn" type="button" @click="composerOpen = true">New post</button>
     </div>
 
-    <div v-if="newPostsPending > 0" class="info-banner" @click="page = 1; reloadPosts(); newPostsPending = 0">
-      {{ newPostsPending }} new post(s). Click to load latest.
-    </div>
-
     <PostList
-      :posts="posts"
-      :loading="loading"
-      :error="error"
+      ref="postListRef"
+      :topic-id="topicId"
       :tags="tags"
       :is-closed="topic?.isClosed"
       @toggle-like="togglePostLike"
-      @delete-post="deletePost"
       @navigate-to-post="navigateToPost"
       @reply-to-post="handleReply"
     />
-    <div v-if="totalPages > 1 || total > 0" class="flex justify-center items-center gap-4 mt-8 mb-8">
-      <button class="btn ghost" :disabled="page <= 1" @click="changePage('prev')">Previous</button>
-      <div class="muted text-sm flex flex-col items-center">
-        <span>Page {{ page }} of {{ totalPages || 1 }}</span>
-        <span class="text-xs opacity-75">({{ total }} posts)</span>
-      </div>
-      <button class="btn ghost" :disabled="page >= totalPages" @click="changePage('next')">Next</button>
-    </div>
+
 
     <div class="divider"></div>
 
