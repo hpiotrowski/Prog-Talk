@@ -1,19 +1,25 @@
 <script setup>
-import { ref } from 'vue'
+import { ref, watch, onMounted, onUnmounted } from 'vue'
 import axios from 'axios'
+import { socket } from '../socket'
 
 const props = defineProps({
-  subtopics: { type: Array, required: true },
   canModerate: { type: Boolean, default: false },
   topicId: { type: String, required: true }
 })
 
-const emit = defineEmits(['refresh'])
-
+const subtopics = ref([])
 const showSubtopicForm = ref(false)
 const newSubtopicName = ref('')
 const newSubtopicDesc = ref('')
 const error = ref('')
+
+async function loadSubtopics() {
+    try {
+        const { data } = await axios.get('/topics/all', { params: { parentId: props.topicId } })
+        subtopics.value = data || []
+    } catch(err) { console.error(err) }
+}
 
 async function createSubtopic() {
   try {
@@ -21,11 +27,34 @@ async function createSubtopic() {
     showSubtopicForm.value = false
     newSubtopicName.value = ''
     newSubtopicDesc.value = ''
-    emit('refresh')
+    await loadSubtopics()
   } catch (err) { 
     alert(err.response?.data?.message || err.message) 
   }
 }
+
+watch(() => props.topicId, loadSubtopics, { immediate: true })
+
+function handleTopicCreated(t) {
+    if(t.parentId === props.topicId) {
+        subtopics.value.push(t)
+    }
+}
+
+function handleTopicLiked({ topicId: tid, likesCount }) {
+    const s = subtopics.value.find(t => t._id === tid)
+    if(s) s.likesCount = likesCount
+}
+
+onMounted(() => {
+    socket.on('topicCreated', handleTopicCreated)
+    socket.on('topicLiked', handleTopicLiked)
+})
+
+onUnmounted(() => {
+    socket.off('topicCreated', handleTopicCreated)
+    socket.off('topicLiked', handleTopicLiked)
+})
 </script>
 
 <template>

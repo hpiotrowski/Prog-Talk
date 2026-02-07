@@ -20,7 +20,7 @@ const topic = ref(null)
 const posts = ref([])
 const loading = ref(false)
 const error = ref('')
-const subtopics = ref([])
+
 
 
 // Forms & UI State
@@ -70,9 +70,7 @@ async function initTopicData() {
     editName.value = topicRes.data.name
     editDescription.value = topicRes.data.description
     
-    // Subtopics
-    const subRes = await axios.get('/topics/all', { params: { parentId: topicId.value } })
-    subtopics.value = subRes.data || []
+
     
     // Posts
     posts.value = postsRes.items || []
@@ -108,12 +106,7 @@ watch(sort, () => { page.value=1; reloadPosts() })
 
 
 
-async function refreshSubtopics() {
-    try {
-        const subRes = await axios.get('/topics/all', { params: { parentId: topicId.value } })
-        subtopics.value = subRes.data || []
-    } catch(err) { console.error(err) }
-}
+
 
 async function closeTopic() { await apiAction(() => axios.post(`/topics/${topicId.value}/close`)) }
 async function openTopic() { await apiAction(() => axios.post(`/topics/${topicId.value}/open`)) }
@@ -198,11 +191,8 @@ onMounted(() => {
         if (page.value === 1) reloadPosts()
         else newPostsPending.value++
     })
-    socket.on('topicCreated', (t) => { if(t.parentId === topicId.value) subtopics.value.push(t) })
     socket.on('topicLiked', ({ topicId: tid, likesCount }) => {
         if (topic.value?._id === tid) topic.value.likesCount = likesCount
-        const s = subtopics.value.find(t => t._id === tid)
-        if(s) s.likesCount = likesCount
     })
 })
 
@@ -227,10 +217,8 @@ function togglePostLike(p) { toggleLike(p, 'posts') }
 
     <div class="section">
       <TopicSubtopics 
-        :subtopics="subtopics" 
         :can-moderate="canModerate" 
         :topic-id="topicId"
-        @refresh="refreshSubtopics"
       />
     </div>
     <div class="divider"></div>
