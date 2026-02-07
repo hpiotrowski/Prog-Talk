@@ -15,7 +15,9 @@ router.get('/topic/:id', requireAuth, isApproved, checkTopicAccess, async (req, 
     const { page = '1', limit = '20' } = req.query;
     const order = req.query.sort
     let createdAtSort = -1 //-1 od najnowszych
-    if (order === 'latest') { createdAtSort = -1 } else if (order === 'oldest') { createdAtSort = 1 }
+    if (order === 'latest') { createdAtSort = -1 }
+    else if (order === 'oldest') { createdAtSort = 1 }
+
     const pageNum = Math.max(parseInt(page, 10) || 1, 1);
     const limitNum = Math.min(Math.max(parseInt(limit, 10) || 20, 1), 100);
 
@@ -112,7 +114,12 @@ router.get('/topic/:topicId/post/:postId/page', requireAuth, isApproved, async (
             });
         }
 
+        console.log(`[DEBUG_PAGE] Post ${post._id} created: ${post.createdAt}`)
+
+
         const page = Math.floor(position / limitNum) + 1;
+        console.log(`[DEBUG_PAGE] Calculated Page: ${page}`)
+
         res.json({ page });
 
     } catch (err) {

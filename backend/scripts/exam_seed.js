@@ -118,13 +118,15 @@ async function seedData() {
         });
 
 
-        console.log('Creating Posts...');
-        const posts = [];
-
+        console.log('Creating Posts (sequential with delay)...');
 
         for (let i = 1; i <= 12; i++) {
             const author = users[i % 10];
-            posts.push({
+
+
+            await new Promise(resolve => setTimeout(resolve, 100));
+
+            await Post.create({
                 title: `Problem z Javą nr ${i}`,
                 content: `Mam problem z kodem nr ${i}.`,
                 authorId: author._id,
@@ -134,10 +136,11 @@ async function seedData() {
         }
 
 
-        posts.push({ title: 'Jaki framework frontendowy?', content: 'Vue czy React?', authorId: user1._id, topicId: createdRoots[1]._id }); // Web Dev
-        posts.push({ title: 'Docker vs Kubernetes', content: 'Co na start?', authorId: user2._id, topicId: createdRoots[2]._id }); // DevOps
+        await new Promise(r => setTimeout(r, 100));
+        await Post.create({ title: 'Jaki framework frontendowy?', content: 'Vue czy React?', authorId: user1._id, topicId: createdRoots[1]._id });
 
-        await Post.insertMany(posts);
+        await new Promise(r => setTimeout(r, 100));
+        await Post.create({ title: 'Docker vs Kubernetes', content: 'Co na start?', authorId: user2._id, topicId: createdRoots[2]._id });
 
         console.log('--- SEED COMPLETE ---');
         console.log('Topics: Programowanie (Mods: Janek, Marek), Web Dev, DevOps...');

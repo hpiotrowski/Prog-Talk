@@ -28,12 +28,7 @@ const newPostsPending = ref(0)
 // Forms & UI State
 
 const composerOpen = ref(false)
-const title = ref('')
-const content = ref('')
-const code = ref('')
-const selectedTags = ref([])
-const linkedPostIds = ref([])
-const linkablePosts = ref([])
+
 const tags = ref([])
 
 // Moderation
@@ -55,11 +50,11 @@ async function initTopicData() {
   newPostsPending.value = 0
   
   try {
-    const [topicRes, postsRes, tagsRes, allPostsRes] = await Promise.all([
-      axios.get(`/topics/${topicId.value}`),
-      axios.get(`/topics/${topicId.value}`),
-      axios.get('/tags'),
-      axios.get(`/posts/topic/${topicId.value}/all`).catch(() => ({ data: [] }))
+    const [topicRes, tagsRes, allPostsRes] = await Promise.all([
+      axios.get(`/topics/${topicId.value}`), //szzcegoly tematu
+      axios.get('/tags'), //wszystkie tagi
+     
+      
     ])
 
     topic.value = topicRes.data
@@ -69,7 +64,8 @@ async function initTopicData() {
     // Tag
     tags.value = (tagsRes.data.tags || []).sort((a,b) => a.name.localeCompare(b.name))
     canModerate.value = !!topicRes.data.canModerate
-    linkablePosts.value = allPostsRes.data || []
+    canModerate.value = !!topicRes.data.canModerate
+   
 
     socket.emit('join', topicId.value)
 
@@ -82,7 +78,7 @@ async function initTopicData() {
 
 
 
-watch(topicId, (newId) => {
+watch(topicId, (newId) => { //aktualizuj pryz zmianie tematu
     if(!newId) router.push('/topics')
     else initTopicData()
 }, { immediate: true })
@@ -103,18 +99,10 @@ async function apiAction(fn) {
     catch(err) { error.value = err.response?.data?.message || err.message }
 }
 
-async function submitPost() {
-  if (!title.value || !content.value) return;
-  try {
-    await axios.post(`/posts/topic/${topicId.value}`, {
-      title: title.value, content: content.value, code: code.value,
-      tags: selectedTags.value, linkedPostIds: linkedPostIds.value
-    })
+function handlePostSuccess() {
     composerOpen.value = false
-    title.value = ''; content.value = ''; code.value = ''; selectedTags.value = []; linkedPostIds.value = []
-    
+    replyContext.value = null
     postListRef.value?.refresh()
-  } catch (err) { error.value = err.response?.data?.message || err.message }
 }
 
 async function deletePost(post){
@@ -137,27 +125,32 @@ function toggleEditMode() {
     if(editMode.value && topic.value) { editName.value = topic.value.name; editDescription.value = topic.value.description }
 }
 
-function handleReply(post) { linkedPostIds.value = [post._id]; composerOpen.value = true }
+const replyContext = ref(null)
 
-async function navigateToPost(pid) {
-    scrollToPost(pid)
+function handleReply(post) { 
+    replyContext.value = post;
+    composerOpen.value = true 
 }
 
-
-function scrollToPost(id) {
-    const el = document.getElementById('post-' + id)
-    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' })
-}
 
 
 onMounted(() => {
+    socket.connect()
+    
+   
+    if(topicId.value) socket.emit('join', topicId.value)
+
     socket.on('postCreated', () => {
         postListRef.value?.refresh()
     })
     socket.on('topicLiked', ({ topicId: tid, likesCount }) => {
-
         if (topic.value?._id === tid) topic.value.likesCount = likesCount
     })
+})
+
+import { onUnmounted } from 'vue'
+onUnmounted(() => {
+    socket.disconnect()
 })
 
 function toggleTopicLike() { toggleLike(topic.value) }
@@ -215,7 +208,6 @@ function togglePostLike(p) { toggleLike(p, 'posts') }
       :tags="tags"
       :is-closed="topic?.isClosed"
       @toggle-like="togglePostLike"
-      @navigate-to-post="navigateToPost"
       @reply-to-post="handleReply"
     />
 
@@ -232,14 +224,11 @@ function togglePostLike(p) { toggleLike(p, 'posts') }
             </button>
           </div>
           <PostComposer
-            v-model:title="title"
-            v-model:content="content"
-            v-model:code="code"
-            v-model:selectedTags="selectedTags"
-            v-model:linkedPostIds="linkedPostIds"
+            :topic-id="topicId"
             :tags="tags"
-            :posts="linkablePosts"
-            @submit="submitPost"
+            :reply-context="replyContext"
+            @success="handlePostSuccess"
+            @cancel="composerOpen = false; replyContext = null"
           />
         </div>
       </div>

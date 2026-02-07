@@ -26,26 +26,24 @@ async function loadTopics(p = 1) {
   loading.value = true
   error.value = ''
   page.value = p
+  
   try {
     const params = { page: p, limit: 5 }
     if (searchQuery.value) params.q = searchQuery.value
 
-  
-    if (searchQuery.value) {
-        const { data } = await axios.get('/topics/all', { params })
-        topics.value = data.items || []
-        totalPages.value = data.pages || 1
-        newestTopics.value = []
+    
+    const { data: mainData } = await axios.get('/topics/all', { params }) //date ->maindata
+    topics.value = mainData.items || []
+    totalPages.value = mainData.pages || 1
+    
+    
+    if (!searchQuery.value) {
+        const { data: newData } = await axios.get('/topics/all', { params: { latest: true } })
+        newestTopics.value = newData || []
     } else {
-        
-        const [mainRes, newRes] = await Promise.all([
-            axios.get('/topics/all', { params }),
-            axios.get('/topics/all', { params: { latest: true } })
-        ])
-        topics.value = mainRes.data.items || []
-        totalPages.value = mainRes.data.pages || 1
-        newestTopics.value = newRes.data || []
+        newestTopics.value = []
     }
+
   } catch (err) {
     error.value = err.response?.data?.message || err.message
   } finally {
@@ -72,23 +70,24 @@ onMounted(() => {
   socket.connect()
   loadTopics()
   
-  socket.on('rootTopicCreated', (newTopic) => {
+  socket.on('rootTopicCreated', (newTopic) => { //live update
     
     if(!searchQuery.value && page.value===1) {
         topics.value.unshift(newTopic)
         if(topics.value.length > 5) topics.value.pop()
         newestTopics.value.unshift(newTopic)
-        if(newestTopics.value.length > 5) newestTopics.value.pop()
+        if(newestTopics.value.length > 5) newestTopics.value.pop() //aktualizujemy tylko gdy user na 1 stronie
     }
   })
   
   socket.on('topicLiked', ({ topicId, likesCount }) => {
     const update = (list) => {
         const t = list.find(i => i._id === topicId)
-        if(t) t.likesCount = likesCount
+        if(t) t.likesCount = likesCount //live update lajki
     }
     update(topics.value)
     update(newestTopics.value)
+    //topic moze byc na obu listach
   })
 })
 </script>

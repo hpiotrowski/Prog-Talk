@@ -1,9 +1,10 @@
 <script setup>
-import { ref, onMounted, nextTick, watch, computed } from 'vue'
+import { ref, onMounted, onUnmounted, nextTick, watch, computed } from 'vue'
 import { state } from '../state'
 import axios from 'axios'
 import hljs from 'highlight.js'
 import 'highlight.js/styles/atom-one-dark.css'
+import { socket } from '../socket'
 
 const props = defineProps({
   topicId: { type: String, required: true },
@@ -11,7 +12,7 @@ const props = defineProps({
   isClosed: { type: Boolean, default: false },
 })
 
-const emit = defineEmits(['toggle-like', 'navigate-to-post', 'reply-to-post'])
+const emit = defineEmits(['toggle-like', 'reply-to-post'])
 
 const posts = ref([])
 const loading = ref(false)
@@ -22,6 +23,17 @@ const page = ref(1)
 const limit = ref(5)
 const total = ref(0)
 const sort = ref('latest')
+
+onMounted(() => {
+    socket.on('postLiked', ({ postId, likesCount }) => {
+        const p = posts.value.find(x => x._id === postId)
+        if(p) p.likesCount = likesCount
+    })
+})
+
+onUnmounted(() => {
+    socket.off('postLiked')
+})
 
 const totalPages = computed(() => Math.max(1, Math.ceil(total.value / limit.value)))
 
@@ -43,7 +55,11 @@ async function fetchPosts() {
 }
 
 function refresh() {   
-    fetchPosts()
+    // refresh tylko gdy page=1 i sort latest
+    
+    if (page.value === 1 && sort.value === 'latest') {
+        fetchPosts()
+    }
 }
 
 
@@ -65,23 +81,23 @@ async function deletePost(post){
 }
 
 async function navigateToPost(postId) {
-    const pid = typeof postId === 'object' ? postId._id : postId
-    // 1. Check if on current page
-    const found = posts.value.find(p => p._id === pid)
+    const pid = typeof postId === 'object' ? postId._id : postId //jesli obiket to _id, jesli string to string
+   
+   
+    const found = posts.value.find(p => p._id === pid) //jesli juz jest zladownay to scroll
     if (found) {
         scrollToPost(pid)
         return
     }
-
-    
     try {
-        const { data } = await axios.get(`/posts/topic/${props.topicId}/post/${pid}/page`, {
+        const { data } = await axios.get(`/posts/topic/${props.topicId}/post/${pid}/page`, { //pobieramy strone
             params: { limit: limit.value, sort: sort.value }
         })
+
         if (data.page) {
-            page.value = data.page
-            
+            page.value = data.page //zmiana strony
             const unwatch = watch(posts, () => {
+                 
                  nextTick(() => { scrollToPost(pid) })
                  unwatch()
             })
@@ -123,7 +139,7 @@ watch(() => posts.value, async () => {
     highlight()
 }, { deep: true })
 
-watch([() => props.topicId, sort, page], fetchPosts, { immediate: true })
+watch([() => props.topicId, sort, page], fetchPosts, { immediate: true })//pobiera posty,gdy zmieniamy opcje
 
 async function changePage(dir) {
     if (dir === 'next' && page.value < totalPages.value) page.value++
@@ -174,7 +190,7 @@ function truncate(text, length) {
           v-for="link in post.linkedPostIds" 
           :key="link._id || link"
           class="quote-block"
-          @click="$emit('navigate-to-post', link._id || link)"
+          @click="navigateToPost(link._id || link)"
         >
            <div class="quote-header">
              <span class="author">Replying to {{ link.authorId?.username || 'Unknown' }}</span>
