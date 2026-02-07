@@ -408,8 +408,20 @@ router.post('/:id/block', isMod, isApproved, checkTopicAccess, checkTopicBlock, 
         if (isTargetMain) {
             await Topic.updateOne(
                 { _id: req.params.id },
-                { $set: { mainModerator: req.user.id } }
+                {
+                    $set: { mainModerator: req.user.id },
+                    $addToSet: { moderators: req.user.id }
+                }
             );
+
+            const modRecordExists = await TopicModerator.exists({ topicId: req.params.id, userId: req.user.id });
+            if (!modRecordExists) {
+                await TopicModerator.create({
+                    topicId: req.params.id,
+                    userId: req.user.id,
+                    promotedBy: req.user.id
+                });
+            }
         }
 
 

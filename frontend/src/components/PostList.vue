@@ -1,5 +1,8 @@
 <script setup>
+import { onMounted, nextTick, watch } from 'vue'
 import { state } from '../state'
+import hljs from 'highlight.js'
+import 'highlight.js/styles/atom-one-dark.css'
 const props = defineProps({
   posts: {
     type: Array,
@@ -53,6 +56,19 @@ function canDelete(post) {
   const userId = state.user._id || state.user.id
   return String(authorId) === String(userId)
 }
+
+function highlight() {
+  document.querySelectorAll('pre code').forEach((el) => { hljs.highlightElement(el) })
+}
+
+watch(() => props.posts, async () => {
+    await nextTick()
+    highlight()
+}, { deep: true, immediate: true })
+
+onMounted(() => {
+    highlight()
+})
 </script>
 
 <template>

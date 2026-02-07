@@ -5,7 +5,10 @@
   "main": "index.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
-    "dev": "nodemon server.js"
+    "dev": "nodemon server.js",
+    "db:reset": "node scripts/exam_reset_db.js",
+    "db:seed": "node scripts/exam_seed.js",
+    "db:admin": "node scripts/exam_make_admin.js"
   },
   "keywords": [],
   "author": "",

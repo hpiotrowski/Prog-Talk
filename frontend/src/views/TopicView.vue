@@ -4,8 +4,6 @@ import { useRoute, useRouter } from 'vue-router'
 import { state } from '../state'
 import { socket } from '../socket'
 import axios from 'axios'
-import hljs from 'highlight.js'
-import 'highlight.js/styles/atom-one-dark.css'
 import { useLikes } from '../composables/useLikes'
 
 import TopicHeader from '../components/TopicHeader.vue'
@@ -103,8 +101,6 @@ async function initTopicData() {
     error.value = err.response?.data?.message || err.message
   } finally {
     loading.value = false
-    await nextTick()
-    highlightCode()
   }
 }
 
@@ -117,7 +113,11 @@ function fetchPosts() {
 
 watch(topicId, (newId) => {
     if(!newId) router.push('/topics')
-    else initTopicData()
+    else {
+        initTopicData()
+        if(modView.value) loadMods()
+        if(blocksView.value) { loadBlocks(); loadTopicChildren() }
+    }
 }, { immediate: true })
 
 watch(sort, () => { page.value=1; reloadPosts() })
@@ -165,8 +165,6 @@ async function reloadPosts() {
         const data = await fetchPosts()
         posts.value = data.items || []
         total.value = data.total || 0
-        await nextTick()
-        highlightCode()
     } catch(err) { console.error(err) } 
     finally { loading.value = false }
 }
@@ -245,9 +243,7 @@ function scrollToPost(id) {
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' })
 }
 
-function highlightCode() {
-  document.querySelectorAll('pre code').forEach((el) => { hljs.highlightElement(el) })
-}
+
 
 
 onMounted(() => {
