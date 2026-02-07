@@ -40,18 +40,6 @@ const isAdmin = computed(() => state.user?.role === 'admin')
 const editMode = ref(false)
 const editName = ref('')
 const editDescription = ref('')
-const modView = ref(false)
-const blocksView = ref(false)
-const modError = ref('')
-const moderators = ref([])
-const blocks = ref([])
-const topicChildren = ref([])
-
-// Mod Actions Inputs
-const promoteEmail = ref('')
-const blockEmail = ref('')
-const blockReason = ref('')
-const allowedTopics = ref([])
 
 // Pagination / Sorting
 const page = ref(1)
@@ -113,11 +101,7 @@ function fetchPosts() {
 
 watch(topicId, (newId) => {
     if(!newId) router.push('/topics')
-    else {
-        initTopicData()
-        if(modView.value) loadMods()
-        if(blocksView.value) { loadBlocks(); loadTopicChildren() }
-    }
+    else initTopicData()
 }, { immediate: true })
 
 watch(sort, () => { page.value=1; reloadPosts() })
@@ -175,42 +159,6 @@ async function changePage(dir) {
     await reloadPosts()
 }
 
-
-async function toggleModView(){ modView.value=!modView.value; if(modView.value) loadMods() }
-async function toggleBlockView(){ 
-    blocksView.value=!blocksView.value; 
-    if(blocksView.value){ loadBlocks(); loadTopicChildren() } 
-}
-
-async function loadMods(){
-    try { 
-        const {data} = await axios.get(`/topics/${topicId.value}/moderators`)
-        moderators.value = data.moderators 
-    } catch(err) { modError.value = err.message }
-}
-async function loadBlocks(){
-    try {
-        const {data} = await axios.get(`/topics/${topicId.value}/blocks`)
-        blocks.value = data.blocks
-    } catch(err) { modError.value = err.message }
-}
-async function loadTopicChildren(){
-    try {
-        const {data} = await axios.get('/topics/all', { params: { parentId: topicId.value } })
-        topicChildren.value = data || []
-    } catch(err) {} 
-}
-
-async function promoteMod(){ await modAction(() => axios.post(`/topics/${topicId.value}/promote`, {email: promoteEmail.value})); promoteEmail.value=''; loadMods() }
-async function demoteMod(uid){ await modAction(() => axios.post(`/topics/${topicId.value}/demote`, {userId: uid})); loadMods() }
-async function blockUser(){ await modAction(() => axios.post(`/topics/${topicId.value}/block`, {email: blockEmail.value, reason: blockReason.value, allowedTopicIds: allowedTopics.value})); blockEmail.value=''; loadBlocks() }
-async function unblockUser(email){ await modAction(() => axios.post(`/topics/${topicId.value}/unblock`, {email})); loadBlocks() }
-
-async function modAction(fn) {
-    modError.value = ''
-    try { await fn() } catch(err) { modError.value = err.response?.data?.message || err.message }
-}
-
 async function deletePost(post){
     if(!confirm("Delete post?")) return;
     try { await axios.delete(`/posts/${post._id}`); await reloadPosts() }
@@ -242,8 +190,6 @@ function scrollToPost(id) {
     const el = document.getElementById('post-' + id)
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' })
 }
-
-
 
 
 onMounted(() => {
@@ -291,22 +237,7 @@ function togglePostLike(p) { toggleLike(p, 'posts') }
 
     <ModerationPanel
       :can-moderate="canModerate"
-      :mod-view="modView"
-      :blocks-view="blocksView"
-      :moderators="moderators"
-      :blocks="blocks"
-      :topic-children="topicChildren"
-      :error="modError"
-      v-model:promote-email="promoteEmail"
-      v-model:block-email="blockEmail"
-      v-model:block-reason="blockReason"
-      v-model:allowed-topics="allowedTopics"
-      @toggle-mod-view="toggleModView"
-      @toggle-block-view="toggleBlockView"
-      @promote="promoteMod"
-      @demote="demoteMod"
-      @block="blockUser"
-      @unblock="unblockUser"
+      :topic-id="topicId"
     />
 
     <div v-if="isAdmin" class="toolbar">

@@ -1,56 +1,38 @@
 <script setup>
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
+import axios from 'axios'
 
 const props = defineProps({
   canModerate: {
     type: Boolean,
     default: false,
   },
-  modView: {
-    type: Boolean,
-    default: false,
-  },
-  blocksView: {
-    type: Boolean,
-    default: false,
-  },
-  moderators: {
-    type: Array,
-    default: () => [],
-  },
-
-  blocks: {
-    type: Array,
-    default: () => [],
-  },
-
-  topicChildren: {
-    type: Array,
-    default: () => [],
-  },
-
-  error: {
+  topicId: {
     type: String,
-    default: '',
-  },
+    required: true
+  }
 })
 
-const emit = defineEmits([
-  'toggle-mod-view',
-  'toggle-block-view',
-  'promote',
-  'demote',
-  'block',
-  'unblock',
-
-])
-
 const panelOpen = ref(false)
+const modView = ref(false)
+const blocksView = ref(false)
 const promoteOpen = ref(false)
 const blockOpen = ref(false)
 
+const moderators = ref([])
+const blocks = ref([])
+const topicChildren = ref([])
+const error = ref('')
+
+// Forms
+const promoteEmail = ref('')
+const blockEmail = ref('')
+const blockReason = ref('')
+const allowedTopics = ref([])
+
 function openPanel() {
   panelOpen.value = true
+  error.value = ''
 }
 
 function closePanel() {
@@ -59,28 +41,99 @@ function closePanel() {
   blockOpen.value = false
 }
 
-const promoteEmail = defineModel('promoteEmail', { default: '' })
-const blockEmail = defineModel('blockEmail', { default: '' })
-const blockReason = defineModel('blockReason', { default: '' })
-const allowedTopics = defineModel('allowedTopics', { default: () => [] })
 
-function onPromote() {
-  emit('promote')
-  promoteOpen.value = false
+
+async function loadMods(){
+    try { 
+        const {data} = await axios.get(`/topics/${props.topicId}/moderators`)
+        moderators.value = data.moderators 
+    } catch(err) { error.value = err.message }
 }
 
-function onDemote(userId) {
-  emit('demote', userId)
+async function loadBlocks(){
+    try {
+        const {data} = await axios.get(`/topics/${props.topicId}/blocks`)
+        blocks.value = data.blocks
+    } catch(err) { error.value = err.message }
 }
 
-function onBlock() {
-  emit('block')
-  blockOpen.value = false
+async function loadTopicChildren(){
+    try {
+        const {data} = await axios.get('/topics/all', { params: { parentId: props.topicId } })
+        topicChildren.value = data || []
+    } catch(err) {} 
 }
 
-function onUnblock(email) {
-  emit('unblock', email)
+async function onPromote() {
+  error.value = '';
+  try {
+    await axios.post(`/topics/${props.topicId}/promote`, { email: promoteEmail.value });
+    promoteEmail.value = '';
+    promoteOpen.value = false;
+    await loadMods(); 
+  } catch(err) {
+    error.value = err.response?.data?.message || err.message;
+  }
 }
+
+async function onDemote(userId) {
+  error.value = '';
+  try {
+    await axios.post(`/topics/${props.topicId}/demote`, { userId });
+    await loadMods(); 
+  } catch(err) {
+    error.value = err.response?.data?.message || err.message;
+  }
+}
+
+async function onBlock() {
+  error.value = '';
+  try {
+    await axios.post(`/topics/${props.topicId}/block`, { 
+      email: blockEmail.value, 
+      reason: blockReason.value, 
+      allowedTopicIds: allowedTopics.value 
+    });
+    blockEmail.value = '';
+    blockReason.value = '';
+    allowedTopics.value = [];
+    blockOpen.value = false;
+    await loadBlocks(); 
+  } catch(err) {
+    error.value = err.response?.data?.message || err.message;
+  }
+}
+
+async function onUnblock(email) {
+  error.value = '';
+  try {
+    await axios.post(`/topics/${props.topicId}/unblock`, { email });
+    await loadBlocks(); 
+  } catch(err) {
+    error.value = err.response?.data?.message || err.message;
+  }
+}
+
+
+async function toggleModView(){ 
+    modView.value=!modView.value; 
+    if(modView.value) loadMods() 
+}
+
+async function toggleBlockView(){ 
+    blocksView.value=!blocksView.value; 
+    if(blocksView.value){ loadBlocks(); loadTopicChildren() } 
+}
+
+
+
+watch(() => props.topicId, () => {
+    if(panelOpen.value) {
+        if(modView.value) loadMods()
+        if(blocksView.value) { loadBlocks(); loadTopicChildren() }
+    }
+})
+
 </script>
 
 <template>
@@ -99,10 +152,10 @@ function onUnblock(email) {
         <div v-if="error" class="status error" style="margin-bottom: 16px;">{{ error }}</div>
 
         <div class="toolbar">
-          <button class="btn ghost" type="button" @click="$emit('toggle-mod-view')">
+          <button class="btn ghost" type="button" @click="toggleModView">
             Moderators
           </button>
-          <button class="btn ghost" type="button" @click="$emit('toggle-block-view')">
+          <button class="btn ghost" type="button" @click="toggleBlockView">
             Blocks
           </button>
         </div>
