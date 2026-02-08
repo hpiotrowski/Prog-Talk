@@ -1,6 +1,7 @@
 const Topic = require('../schemas/Topic');
 const User = require('../schemas/User');
 
+//spradza ishidden
 async function checkTopicAccess(req, res, next) {
     try {
 

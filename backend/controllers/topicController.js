@@ -22,24 +22,24 @@ router.get("/all", requireAuth, isApproved, async (req, res) => {
     try {
         const admin = await isAdminUser(req.user.id);
         const filter = {};
-        if (!admin) filter.isHidden = false;
+        if (!admin) filter.isHidden = false; // nie wysylamy ukrytych tematow
 
-        if (!req.query.latest && req.query.q) {
+        if (!req.query.latest && req.query.q) {//jesli wpisal q
             const regex = new RegExp(req.query.q, 'i');
             filter.$or = [{ name: { $regex: regex } }, { description: { $regex: regex } }];
         } else {
-            filter.parentId = req.query.parentId || null;
+            filter.parentId = req.query.parentId || null; // jesli wpisal parentId
         }
 
         const page = parseInt(req.query.page) || 0;
         const limit = parseInt(req.query.limit) || 12;
-        const queryFn = Topic.find(filter).lean();
+        const queryFn = Topic.find(filter).lean(); // przygotowanie zapytania do bazy
 
         if (req.query.latest) {
-            queryFn.sort({ createdAt: -1 }).limit(5);
+            queryFn.sort({ createdAt: -1 }).limit(5); //do main page 5 najnowyszch
         } else {
             queryFn.sort({ createdAt: -1 });
-            if (page > 0) queryFn.skip((page - 1) * limit).limit(limit);
+            if (page > 0) queryFn.skip((page - 1) * limit).limit(limit); // paginacja
         }
 
         const topics = await queryFn;
