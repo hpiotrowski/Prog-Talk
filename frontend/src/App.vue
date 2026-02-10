@@ -15,7 +15,7 @@ const isAdmin = computed(() => state.user && state.user.role === 'admin')
 const isLoggedIn = computed(() => !!state.user)
 
 
-watchEffect(()=>{
+watchEffect(()=>{ //dolacza do admin
   if(isAdmin.value){
     if(!socket.connected)socket.connect()
     socket.emit('join-admin')

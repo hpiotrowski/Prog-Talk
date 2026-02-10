@@ -28,10 +28,10 @@ export const state = reactive({
   async fetchNotifications() {
     if (!this.user) return
     try {
-      const { data } = await axios.get('/notifications')
+      const { data } = await axios.get('/notifications') //pobiera wysztskie
       console.log('Fetched notifications:', data)
       this.notifications = Array.isArray(data) ? data : []
-      this.unreadCount = this.notifications.filter(n => !n.isRead).length
+      this.unreadCount = this.notifications.filter(n => !n.isRead).length //liczy nieprzeczytane
     } catch (err) {
       console.error('Failed to fetch notifications', err)
     }
@@ -44,7 +44,7 @@ export const state = reactive({
       isRead: false,
       createdAt: new Date().toISOString()
     }
-    this.notifications.unshift(notif)
+    this.notifications.unshift(notif) //unshift dodaje na pocatek tab
     this.unreadCount++
   },
 

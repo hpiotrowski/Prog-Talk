@@ -6,8 +6,8 @@ export function useLikes() {
         try {
 
             const { data } = await axios.post(`/${type}/${item._id}/like`);
-            item.likedByMe = !!data.liked;
-            item.likesCount = data.likesCount ?? 0;
+            item.likedByMe = !!data.liked;  //like/dislike
+            item.likesCount = data.likesCount ?? 0; //aktualizuje liczbe lajk
         } catch (err) {
             console.error("Like toggle failed", err);
 

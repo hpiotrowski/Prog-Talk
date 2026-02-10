@@ -42,7 +42,7 @@ if (fs.existsSync(sslKeyPath) && fs.existsSync(sslCertPath)) {
 const io = new Server(server, {
   cors: { origin: true, credentials: true },
 });
-app.set('io', io)
+app.set('io', io)//wstrzykniecei obiektu do aplikacji
 
 io.on("connection", (socket) => {
   console.log('Socket connected:', socket.id);
@@ -91,11 +91,11 @@ app.use(session({
   resave: false,
   saveUninitialized: false,
   cookie: {
-    httpOnly: true,
+    httpOnly: true, //niedostępne dla js 
     secure: process.env.NODE_ENV === 'production' || true,
     sameSite: 'none',
   },
-  store: MongoStore.create({
+  store: MongoStore.create({ //przechowywanie sesji w mongo
     mongoUrl: mongoURI,
   }),
 }));
