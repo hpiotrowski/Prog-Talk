@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { state } from './state'
 import { socket } from './socket'
 import axios from 'axios'
+import ToastContainer from './components/ToastContainer.vue'
 
 const router = useRouter()
 
@@ -78,6 +79,8 @@ async function logout() {
     <main class="app-main">
       <RouterView />
     </main>
+
+    <ToastContainer />
   </div>
 </template>
 

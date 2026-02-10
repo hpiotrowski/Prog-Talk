@@ -66,14 +66,16 @@ async function banUser(id) {
   try {
     await axios.post(`/admin/users/${id}/ban`, {})
     refreshAll()
-  } catch(e) { alert(e.response?.data?.message || e.message) }
+    state.showToast('User banned', 'success')
+  } catch(e) { state.showToast(e.response?.data?.message || e.message, 'error') }
 }
 
 async function unbanUser(id) {
   try {
     await axios.post(`/admin/users/${id}/unban`, {})
     refreshAll()
-  } catch(e) { alert(e.response?.data?.message || e.message) }
+    state.showToast('User unbanned', 'success')
+  } catch(e) { state.showToast(e.response?.data?.message || e.message, 'error') }
 }
 
 async function loadTopics() {
@@ -113,14 +115,16 @@ async function createGlobalTag(name) {
   try {
     await axios.post('/tags', { name })
     refreshAll()
-  } catch(e) { alert(e.response?.data?.message || "Failed") }
+    state.showToast('Tag created', 'success')
+  } catch(e) { state.showToast(e.response?.data?.message || "Failed", 'error') }
 }
 
 async function deleteGlobalTag(id) {
   try {
     await axios.delete(`/tags/${id}`)
     refreshAll()
-  } catch(e) { alert("Failed") }
+    state.showToast('Tag deleted', 'success')
+  } catch(e) { state.showToast("Failed", 'error') }
 }
 
 async function loadStats() {

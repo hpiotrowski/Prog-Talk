@@ -7,6 +7,7 @@ export const state = reactive({
   ready: false,
   notifications: [],
   unreadCount: 0,
+  toast: { message: null, type: 'info' },
 
   async fetchUser() {
     try {
@@ -56,5 +57,18 @@ export const state = reactive({
     } catch (err) {
       console.error('Failed mark all read', err)
     }
+  },
+
+  showToast(msg, type = 'info') {
+    this.toast = { message: msg, type }
+    setTimeout(() => {
+      if (this.toast.message === msg) {
+        this.clearToast()
+      }
+    }, 3000)
+  },
+
+  clearToast() {
+    this.toast = { message: null, type: 'info' }
   }
 })

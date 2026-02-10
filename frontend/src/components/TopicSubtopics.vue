@@ -1,5 +1,6 @@
 <script setup>
 import { ref, watch, onMounted, onUnmounted } from 'vue'
+import { state } from '../state'
 import axios from 'axios'
 import { socket } from '../socket'
 
@@ -28,8 +29,9 @@ async function createSubtopic() {
     newSubtopicName.value = ''
     newSubtopicDesc.value = ''
     await loadSubtopics()
+    state.showToast('Subtopic created!', 'success')
   } catch (err) { 
-    alert(err.response?.data?.message || err.message) 
+    state.showToast(err.response?.data?.message || err.message, 'error') 
   }
 }
 
