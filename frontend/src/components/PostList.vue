@@ -29,10 +29,28 @@ onMounted(() => {
         const p = posts.value.find(x => x._id === postId)
         if(p) p.likesCount = likesCount
     })
+
+    socket.on('postCreated', (newPost) => {
+        if(newPost.topicId !== props.topicId) return;
+
+        
+        if (page.value === 1 && sort.value === 'latest') {
+             posts.value.unshift(newPost)
+        } else {
+           
+             state.showToast(`New post from ${newPost.authorId?.username || 'someone'}!`, 'info')
+        }
+    })
+    socket.on('postDeleted', (deletedPost) => {
+        if(deletedPost.topicId !== props.topicId) return;
+        posts.value = posts.value.filter(p => p._id !== deletedPost._id)
+        state.showToast('Post was deleted', 'info')
+    })
 })
 
 onUnmounted(() => {
     socket.off('postLiked')
+    socket.off('postCreated')
 })
 
 const totalPages = computed(() => Math.max(1, Math.ceil(total.value / limit.value)))
@@ -123,6 +141,7 @@ function getPostTitle(id) {
 }
 
 function canDelete(post) {
+  if(post.isDeleted) return false;
   if (!state.user) return false
   if (state.user.role === 'admin') return true
   const authorId = post.authorId?._id || post.authorId
@@ -207,7 +226,7 @@ function truncate(text, length) {
         <button class="btn ghost sm" type="button" @click="toggleLike(post)">
           {{ post.likedByMe ? 'Unlike' : 'Like' }} ({{ post.likesCount ?? 0 }})
         </button>
-        <button class="btn ghost sm" type="button" :disabled="isClosed" @click="$emit('reply-to-post', post)">Reply</button>
+        <button v-if="!post.isDeleted"class="btn ghost sm" type="button" :disabled="isClosed" @click="$emit('reply-to-post', post)">Reply</button>
         <button v-if="canDelete(post)" class="btn ghost sm" style="color:var(--danger); border-color:var(--danger);" @click="deletePost(post)">Delete</button>
       </div>
     </article>

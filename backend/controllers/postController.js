@@ -243,6 +243,14 @@ router.delete('/:id', requireAuth, isApproved, async (req, res) => {
         post.deletedBy = req.user.id;
         await post.save();
 
+        const io = req.app.get('io');
+        if (io) {
+            io.to(post.topicId.toString()).emit('postDeleted', {
+                _id: post._id,
+                topicId: post.topicId
+            });
+        }
+
         res.json({ message: 'Post deleted' });
     } catch (error) {
         console.error('Error:', error);
