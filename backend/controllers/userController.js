@@ -77,6 +77,23 @@ router.patch('/password', requireAuth, async (req, res) => {
 });
 
 
+router.get('/search', requireAuth, async (req, res) => {
+    try {
+        const { q } = req.query;
+        if (!q || q.length < 2) return res.json([]);
 
+        const users = await User.find({
+            username: { $regex: q, $options: 'i' }
+        })
+            .select('_id username email')
+            .limit(10)
+            .lean();
+
+        res.json(users);
+    } catch (error) {
+        console.error('Search error:', error);
+        res.status(500).json({ error: 'Server error' });
+    }
+});
 
 module.exports = router;

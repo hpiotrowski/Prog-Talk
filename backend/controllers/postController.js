@@ -34,7 +34,7 @@ router.get('/topic/:id', requireAuth, isApproved, checkTopicAccess, async (req, 
                 .limit(limitNum)
                 .populate({
                     path: 'linkedPostIds',
-                    select: 'title content createdAt authorId',
+                    select: 'title content createdAt authorId isDeleted',
                     populate: { path: 'authorId', select: 'username' }
                 })
                 .populate('authorId', 'username') //username autora
@@ -46,6 +46,23 @@ router.get('/topic/:id', requireAuth, isApproved, checkTopicAccess, async (req, 
         const userId = req.user.id;
         const mappedItems = items.map((post) => {
             const likes = Array.isArray(post.likes) ? post.likes : [];
+
+            if (post.linkedPostIds && post.linkedPostIds.length > 0) {
+                post.linkedPostIds = post.linkedPostIds.map(lp => {
+                    if (lp.isDeleted) {
+                        return {
+                            _id: lp._id,
+                            title: '[Deleted]',
+                            content: '[This post has been deleted]',
+                            createdAt: lp.createdAt,
+                            authorId: null,
+                            isDeleted: true
+                        };
+                    }
+                    return lp;
+                });
+            }
+
             const { likes: _ignored, ...rest } = post;
             return {
                 ...rest,
@@ -114,11 +131,10 @@ router.get('/topic/:topicId/post/:postId/page', requireAuth, isApproved, async (
             });
         }
 
-        console.log(`[DEBUG_PAGE] Post ${post._id} created: ${post.createdAt}`)
+
 
 
         const page = Math.floor(position / limitNum) + 1;
-        console.log(`[DEBUG_PAGE] Calculated Page: ${page}`)
 
         res.json({ page });
 

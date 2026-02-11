@@ -101,7 +101,7 @@ app.use(session({
 }));
 
 app.use(passport.initialize());
-app.use(passport.session());
+app.use(passport.session()); //bez tego req.session.passport.user 
 
 app.use('/api/users', users)
 app.use('/api/topics', topics);

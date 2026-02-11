@@ -1,6 +1,7 @@
 <script setup>
 import { ref, watch } from 'vue'
 import axios from 'axios'
+import UserSearch from './UserSearch.vue'
 
 const props = defineProps({
   canModerate: {
@@ -66,6 +67,7 @@ async function loadTopicChildren(){
 
 async function onPromote() {
   error.value = '';
+  if (!promoteEmail.value) { error.value = 'Please select a user first'; return; }
   try {
     await axios.post(`/topics/${props.topicId}/promote`, { email: promoteEmail.value });
     promoteEmail.value = '';
@@ -88,6 +90,7 @@ async function onDemote(userId) {
 
 async function onBlock() {
   error.value = '';
+  if (!blockEmail.value) { error.value = 'Please select a user first'; return; }
   try {
     await axios.post(`/topics/${props.topicId}/block`, { 
       email: blockEmail.value, 
@@ -225,8 +228,11 @@ watch(() => props.topicId, () => {
         </div>
         <form class="stack" @submit.prevent="onPromote">
           <label class="label">
-            User email
-            <input v-model="promoteEmail" type="email" required />
+            User (Search by username)
+            <UserSearch @select="(u) => promoteEmail = u.email" />
+            <div v-if="promoteEmail" style="margin-top: 4px; font-size: 0.85em; color: var(--accent);">
+                Selected: {{ promoteEmail }}
+            </div>
           </label>
           <button class="btn" type="submit">Promote</button>
         </form>
@@ -243,8 +249,11 @@ watch(() => props.topicId, () => {
         </div>
         <form class="stack" @submit.prevent="onBlock">
           <label class="label">
-            Email
-            <input v-model="blockEmail" type="email" required />
+            User (Search by username)
+             <UserSearch @select="(u) => blockEmail = u.email" />
+             <div v-if="blockEmail" style="margin-top: 4px; font-size: 0.85em; color: var(--accent);">
+                Selected: {{ blockEmail }}
+            </div>
           </label>
           <label class="label">
             Reason

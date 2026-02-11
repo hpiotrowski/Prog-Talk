@@ -81,7 +81,7 @@ router.get('/:id', requireAuth, isApproved, checkTopicAccess, async (req, res) =
 
         if (block) {
             const pathIds = [topic._id, ...ancestors].map(id => id.toString());
-            const isAllowed = (block.allowedTopicIds || []).some(id => pathIds.includes(id));
+            const isAllowed = (block.allowedTopicIds || []).some(id => pathIds.includes(id.toString()));
             if (!isAllowed) userBlocked = true;
         }
 

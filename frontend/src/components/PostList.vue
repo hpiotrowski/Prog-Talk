@@ -93,9 +93,15 @@ function toggleLike(post) {
 }
 
 async function deletePost(post){
-  if(!confirm("Delete post?")) return;
-  try { await axios.delete(`/posts/${post._id}`); await fetchPosts() }
-  catch(err) { error.value = err.message }
+  try { 
+      await axios.delete(`/posts/${post._id}`); 
+      await fetchPosts() 
+      state.showToast('Post deleted', 'success')
+  }
+  catch(err) { 
+      
+      state.showToast(err.message, 'error')
+  }
 }
 
 async function navigateToPost(postId) {
