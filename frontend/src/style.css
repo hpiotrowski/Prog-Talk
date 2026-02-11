@@ -50,7 +50,7 @@ p {
   margin: 0 0 1em;
 }
 
-/* Layout */
+
 .app-shell {
   min-height: 100vh;
   display: flex;
@@ -244,7 +244,7 @@ textarea {
   flex-wrap: wrap;
 }
 
-/* Specific Views */
+
 .topic-header {
   margin-bottom: 24px;
 }
@@ -263,7 +263,7 @@ textarea {
 }
 
 .card:hover {
-  /* Subtle lift for interactive cards, or just border change */
+ 
 }
 
 .list {
@@ -282,7 +282,7 @@ pre {
   border: 1px solid var(--line);
 }
 
-/* Utils */
+
 .flex {
   display: flex;
 }

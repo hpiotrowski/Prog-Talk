@@ -110,6 +110,14 @@ app.use('/api/posts', posts);
 app.use('/api/admin', admin);
 app.use('/api/tags', tags);
 app.use('/api/notifications', notifications);
+
+app.use(express.static(path.join(__dirname, '../frontend/dist')));
+
+
+app.get(/.*/, (req, res) => {
+  res.sendFile(path.join(__dirname, '../frontend/dist/index.html'));
+});
+
 server.listen(port, () => {
   console.log(`Server is running on port ${port}`);
 });

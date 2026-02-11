@@ -16,14 +16,16 @@ const isAdmin = computed(() => state.user && state.user.role === 'admin')
 const isLoggedIn = computed(() => !!state.user)
 
 
-watchEffect(()=>{ //dolacza do admin
-  if(isAdmin.value){
-    if(!socket.connected)socket.connect()
+
+watchEffect(() => {
+  if (isAdmin.value) {
+    if (!socket.connected) socket.connect()
     socket.emit('join-admin')
   }
-  else if(socket.connected){
-    socket.disconnect()
-  }
+})
+
+socket.on('connect', () => {
+  if (isAdmin.value) socket.emit('join-admin')
 })
 
 function handleGlobalNotification(msg) {

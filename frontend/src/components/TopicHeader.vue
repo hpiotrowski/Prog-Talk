@@ -52,7 +52,7 @@ function onSave() {
       </p>
     </div>
     
-    <!-- Action Bar -->
+  
     <div class="flex gap-2">
       <button
         v-if="canModerate"
