@@ -7,9 +7,11 @@ const searchTerm = ref('')
 const users = ref([])
 const loading = ref(false)
 let timeout = null
+let selected = false
 
 watch(searchTerm, (val) => {
   clearTimeout(timeout)
+  if (selected) { selected = false; return }
   if(!val || val.length < 2) {
     users.value = []
     return
@@ -32,6 +34,7 @@ async function search(q) {
 }
 
 function selectUser(user) {
+  selected = true
   searchTerm.value = user.username
   users.value = [] 
   emit('select', user)

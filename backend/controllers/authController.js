@@ -58,8 +58,6 @@ router.post('/register', async (req, res) => {
 
 
 passport.use(new LocalStrategy({ usernameField: 'email' }, async (email, password, done) => {
-
-
     try {
 
         const normalizedEmail = String(email || '').toLowerCase().trim()
@@ -75,7 +73,7 @@ passport.use(new LocalStrategy({ usernameField: 'email' }, async (email, passwor
         if (user.isBanned) {
             return done(null, false, { message: 'User is banned' });
         }
-        return done(null, user);
+        return done(null, user);//serialize user 
     } catch (error) {
         return done(error);
     }

@@ -109,7 +109,7 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
 
-app.use(sessionMiddleware);
+app.use(sessionMiddleware); //czyta sesje
 
 app.use(passport.initialize());
 app.use(passport.session()); //bez tego req.session.passport.user 
@@ -126,7 +126,7 @@ app.use(express.static(path.join(__dirname, '../frontend/dist'))); //gdzie szuka
 
 
 app.get(/.*/, (req, res) => {
-  res.sendFile(path.join(__dirname, '../frontend/dist/index.html'));
+  res.sendFile(path.join(__dirname, '../frontend/dist/index.html')); //co nie zostalo obsluzone
 });
 
 server.listen(port, () => {

@@ -31,12 +31,12 @@ async function loadTopics(p = 1) {
     const params = { page: p, limit: 5 }
     if (searchQuery.value) params.q = searchQuery.value
 
-    
+    //root
     const { data: mainData } = await axios.get('/topics/all', { params }) //date ->maindata
     topics.value = mainData.items || []
     totalPages.value = mainData.pages || 1
     
-    
+    //najnowsze
     if (!searchQuery.value) {
         const { data: newData } = await axios.get('/topics/all', { params: { latest: true } })
         newestTopics.value = newData || []
@@ -62,7 +62,8 @@ onMounted(() => {
     
     if(!searchQuery.value && page.value===1) {
         topics.value.unshift(newTopic)
-        if(topics.value.length > 5) topics.value.pop()
+        if(topics.value.length > 5) topics.value.pop()//zeby bylo 5 elementow
+        
         newestTopics.value.unshift(newTopic)
         if(newestTopics.value.length > 5) newestTopics.value.pop() //aktualizujemy tylko gdy user na 1 stronie
     }

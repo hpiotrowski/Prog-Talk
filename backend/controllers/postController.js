@@ -78,7 +78,7 @@ router.get('/topic/:id', requireAuth, isApproved, checkTopicAccess, async (req, 
     }
 });
 
-
+//nie uzywamy
 router.get('/topic/:id/all', requireAuth, isApproved, checkTopicAccess, async (req, res) => {
     try {
         const posts = await Post.find({ topicId: req.params.id, isDeleted: false })

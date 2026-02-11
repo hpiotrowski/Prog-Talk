@@ -63,7 +63,7 @@ router.get("/all", requireAuth, isApproved, async (req, res) => {
     }
 })
 
-
+//dane do wyswietlenia tematu
 router.get('/:id', requireAuth, isApproved, checkTopicAccess, async (req, res) => {
     try {
         const topic = req.topic;
@@ -107,7 +107,7 @@ router.get('/:id', requireAuth, isApproved, checkTopicAccess, async (req, res) =
             likesCount: (topic.likedBy || []).length,
             likedByMe: (topic.likedBy || []).some(id => id.toString() === req.user.id),
             isBlocked: userBlocked,
-            canModerate: !!canModerate,
+            canModerate: !!canModerate,  //zamiana na true/false
             likedBy: undefined
         });
     } catch (error) {

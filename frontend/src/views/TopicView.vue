@@ -25,7 +25,7 @@ const newPostsPending = ref(0)
 
 
 
-// Forms & UI State
+// Forms and UI State
 
 const composerOpen = ref(false)
 
@@ -142,7 +142,7 @@ onMounted(() => {
     if(topicId.value) socket.emit('join', topicId.value)
 
     socket.on('postCreated', () => {
-        postListRef.value?.refresh()
+        postListRef.value?.refresh() //referencja do postList
     })
     socket.on('topicLiked', ({ topicId: tid, likesCount }) => {
         if (topic.value?._id === tid) topic.value.likesCount = likesCount

@@ -14,12 +14,24 @@ const showSubtopicForm = ref(false)
 const newSubtopicName = ref('')
 const newSubtopicDesc = ref('')
 const error = ref('')
+const page = ref(1)
+const hasMore = ref(false)
+const LIMIT = 12
 
-async function loadSubtopics() {
+async function loadSubtopics(reset = true) {
+    if (reset) { page.value = 1; subtopics.value = [] }
     try {
-        const { data } = await axios.get('/topics/all', { params: { parentId: props.topicId } })
-        subtopics.value = data || []
+        const { data } = await axios.get('/topics/all', { params: { parentId: props.topicId, page: page.value, limit: LIMIT } })
+        const items = data.topics || data || []
+        if (reset) subtopics.value = items
+        else subtopics.value.push(...items)
+        hasMore.value = items.length >= LIMIT
     } catch(err) { console.error(err) }
+}
+
+function loadMore() {
+    page.value++
+    loadSubtopics(false)
 }
 
 async function createSubtopic() {
@@ -90,6 +102,9 @@ onUnmounted(() => {
 
     <div v-if="subtopics.length === 0 && !canModerate" class="muted">
       No subtopics here.
+    </div>
+    <div v-if="hasMore" style="text-align:center; margin-top:12px;">
+      <button class="btn ghost" @click="loadMore">Load more subtopics</button>
     </div>
   </div>
 
