@@ -92,7 +92,7 @@ app.use(session({
   saveUninitialized: false,
   cookie: {
     httpOnly: true, //niedostępne dla js 
-    secure: process.env.NODE_ENV === 'production' || true,
+    secure: true,
     sameSite: 'none',
   },
   store: MongoStore.create({ //przechowywanie sesji w mongo
@@ -111,7 +111,7 @@ app.use('/api/admin', admin);
 app.use('/api/tags', tags);
 app.use('/api/notifications', notifications);
 
-app.use(express.static(path.join(__dirname, '../frontend/dist')));
+app.use(express.static(path.join(__dirname, '../frontend/dist'))); //gdzie szukac plikow static
 
 
 app.get(/.*/, (req, res) => {

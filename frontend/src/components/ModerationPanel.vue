@@ -21,7 +21,13 @@ const promoteOpen = ref(false)
 const blockOpen = ref(false)
 
 const moderators = ref([])
+const modsPage = ref(1)
+const modsTotal = ref(0)
+const modsLimit = 5
 const blocks = ref([])
+const blocksPage = ref(1)
+const blocksTotal = ref(0)
+const blocksLimit = 5
 const topicChildren = ref([])
 const error = ref('')
 
@@ -34,6 +40,8 @@ const allowedTopics = ref([])
 function openPanel() {
   panelOpen.value = true
   error.value = ''
+  if (modView.value) loadMods()
+  if (blocksView.value) { loadBlocks(); loadTopicChildren() }
 }
 
 function closePanel() {
@@ -46,16 +54,46 @@ function closePanel() {
 
 async function loadMods(){
     try { 
-        const {data} = await axios.get(`/topics/${props.topicId}/moderators`)
-        moderators.value = data.moderators 
+        const {data} = await axios.get(`/topics/${props.topicId}/moderators`, {
+            params: { page: modsPage.value, limit: modsLimit }
+        })
+        if(data.moderators.length === 0 && modsPage.value > 1) {
+            modsPage.value--;
+            await loadMods();
+            return;
+        }
+        moderators.value = data.moderators
+        modsTotal.value = data.total || 0
     } catch(err) { error.value = err.message }
+}
+
+function changeModsPage(p) {
+    const totalPages = Math.ceil(modsTotal.value / modsLimit)
+    if (p < 1 || p > totalPages) return;
+    modsPage.value = p;
+    loadMods();
 }
 
 async function loadBlocks(){
     try {
-        const {data} = await axios.get(`/topics/${props.topicId}/blocks`)
+        const {data} = await axios.get(`/topics/${props.topicId}/blocks`, {
+            params: { page: blocksPage.value, limit: blocksLimit }
+        })
+        if(data.blocks.length === 0 && blocksPage.value > 1) {
+            blocksPage.value--;
+            await loadBlocks();
+            return;
+        }
         blocks.value = data.blocks
+        blocksTotal.value = data.total || 0
     } catch(err) { error.value = err.message }
+}
+
+function changeBlocksPage(p) {
+    const totalPages = Math.ceil(blocksTotal.value / blocksLimit)
+    if (p < 1 || p > totalPages) return;
+    blocksPage.value = p;
+    loadBlocks();
 }
 
 async function loadTopicChildren(){
@@ -184,6 +222,12 @@ watch(() => props.topicId, () => {
             </div>
           </div>
 
+          <div v-if="modsTotal > modsLimit" class="toolbar mt-2">
+              <button class="btn ghost sm" :disabled="modsPage <= 1" type="button" @click="changeModsPage(modsPage - 1)">Prev</button>
+              <span class="muted text-sm">{{ modsPage }} / {{ Math.ceil(modsTotal / modsLimit) }}</span>
+              <button class="btn ghost sm" :disabled="modsPage >= Math.ceil(modsTotal / modsLimit)" type="button" @click="changeModsPage(modsPage + 1)">Next</button>
+          </div>
+
           <div class="divider"></div>
 
           <button class="btn" type="button" @click="promoteOpen = true">Promote user</button>
@@ -209,6 +253,12 @@ watch(() => props.topicId, () => {
               </button>
               <span v-else class="muted" style="font-size: 0.85em;">Cannot unblock</span>
             </div>
+          </div>
+
+          <div v-if="blocksTotal > blocksLimit" class="toolbar mt-2">
+              <button class="btn ghost sm" :disabled="blocksPage <= 1" type="button" @click="changeBlocksPage(blocksPage - 1)">Prev</button>
+              <span class="muted text-sm">{{ blocksPage }} / {{ Math.ceil(blocksTotal / blocksLimit) }}</span>
+              <button class="btn ghost sm" :disabled="blocksPage >= Math.ceil(blocksTotal / blocksLimit)" type="button" @click="changeBlocksPage(blocksPage + 1)">Next</button>
           </div>
 
           <div class="divider"></div>

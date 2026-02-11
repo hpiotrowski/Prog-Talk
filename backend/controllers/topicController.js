@@ -116,7 +116,7 @@ router.get('/:id', requireAuth, isApproved, checkTopicAccess, async (req, res) =
     }
 });
 
-
+//stworz subtopic
 router.post('/:parentId/create', requireAuth, isApproved, checkTopicAccess, checkTopicOpen, checkTopicBlock, async (req, res) => {
     try {
         const parentTopic = req.topic;
@@ -159,7 +159,7 @@ router.post('/:parentId/create', requireAuth, isApproved, checkTopicAccess, chec
     }
 });
 
-
+//swtorz root
 router.post('/create', requireAuth, isApproved, async (req, res) => {
 
     try {
@@ -194,7 +194,7 @@ router.post('/:id/like', requireAuth, isApproved, checkTopicAccess, checkTopicOp
         const topic = req.topic;
         const userId = req.user.id;
 
-        const index = topic.likedBy.indexOf(userId);
+        const index = topic.likedBy.indexOf(userId); //czy juz jest w liscie
         if (index === -1) {
             topic.likedBy.push(userId);
         } else {
@@ -242,11 +242,15 @@ router.patch('/:id', isMod, isApproved, checkTopicAccess, async (req, res) => {
 router.get('/:id/moderators', requireAuth, isApproved, checkTopicAccess, async (req, res) => {
     try {
         const topic = req.topic;
+        const page = Math.max(parseInt(req.query.page) || 1, 1);
+        const limit = Math.max(parseInt(req.query.limit) || 10, 1);
+
         await topic.populate('moderators', 'username email');
         await topic.populate('mainModerator', 'username email');
 
         // lokalni
         const localModIds = new Set((topic.moderators || []).map(m => m._id.toString()));
+        //dto
         const result = (topic.moderators || []).map(mod => ({
             _id: mod._id,
             username: mod.username,
@@ -278,7 +282,12 @@ router.get('/:id/moderators', requireAuth, isApproved, checkTopicAccess, async (
             }
         }
 
-        res.json({ moderators: result });
+        //paginacja
+        const total = result.length;
+        const start = (page - 1) * limit;
+        const paginatedResult = result.slice(start, start + limit);
+
+        res.json({ moderators: paginatedResult, total, page, limit });
     } catch (error) {
         console.error(error);
         res.status(500).json({ error: 'Server error' });
@@ -291,18 +300,28 @@ router.post('/:id/promote', isMod, isApproved, checkTopicAccess, checkTopicBlock
         const topic = req.topic;
         const { userId, email } = req.body;
         if (!userId && !email) return res.status(400).json({ message: 'email or userId is required' });
-
         let user = null;
         if (userId) user = await User.findById(userId).select('_id');
         else if (email) user = await User.findOne({ email: String(email).toLowerCase().trim() }).select('_id');
 
         if (!user) return res.status(404).json({ message: 'User not found' });
 
+        //sprawdz czy juz jest modem (bezposrednio lub przez dziedziczenie)
+        const alreadyMod = await Topic.exists({
+            _id: { $in: [topic._id, ...(topic.ancestors || [])] },
+            moderators: user._id,
+        });
+        if (alreadyMod) {
+            return res.status(409).json({ message: 'User is already a moderator of this topic' });
+        }
+
+        //dodaj do mods jak jeszcze nie ma
         if (!topic.moderators.find((id) => id.toString() === user._id.toString())) {
             topic.moderators.push(user._id);
             await topic.save();
         }
 
+        //dodaj do topicmoderator
         const exists = await TopicModerator.findOne({ topicId: topic._id, userId: user._id });
         if (!exists) {
             await TopicModerator.create({
@@ -327,14 +346,16 @@ router.post('/:id/demote', isMod, isApproved, checkTopicAccess, checkTopicBlock,
         const topic = req.topic;
         const { userId } = req.body;
         if (!userId) return res.status(400).json({ message: 'userId is required' });
-
+        //nie mozna mainModa zdemotowac
         if (topic.mainModerator && topic.mainModerator.toString() === userId) {
             return res.status(403).json({ message: 'Cannot demote main moderator' });
         }
+        //sprawdz czy mainMod na sciezce(demotujacy)
         const pathTopicIds = [topic._id, ...(topic.ancestors || [])];
         const pathTopics = await Topic.find({ _id: { $in: pathTopicIds } }).select('mainModerator').lean();
         const isMainModOnPath = pathTopics.some(t => t.mainModerator?.toString() === req.user.id);
 
+        //jesli nie jest mainModem na sciezce to czy go promotowal
         if (!isMainModOnPath) {
             const record = await TopicModerator.findOne({ topicId: req.params.id, userId });
             if (!record || !record.promotedBy || record.promotedBy.toString() !== req.user.id) {
@@ -356,32 +377,40 @@ router.post('/:id/demote', isMod, isApproved, checkTopicAccess, checkTopicBlock,
 
 // Block 
 router.post('/:id/block', isMod, isApproved, checkTopicAccess, checkTopicBlock, async (req, res) => {
+    //admin moze blokowac kazdego
+    //main mod moze blokowac modow i zwyklych uzytkownikow
+    //mod moze blokowac tylko zwyklych uzytkownikow
+
+
     try {
         const topic = req.topic;
         const { userId, email, reason, allowedTopicIds } = req.body;
         if (!userId && !email) return res.status(400).json({ message: 'email or userId is required' });
-
         let user = null;
         if (userId) user = await User.findById(userId).select('_id');
         else if (email) user = await User.findOne({ email: String(email).toLowerCase().trim() }).select('_id');
-
         if (!user) return res.status(404).json({ message: 'User not found' });
         const targetUserId = user._id;
 
-
+        //sprawdz czy admin
         const requesterAdmin = await isAdminUser(req.user.id);
         const targetAdmin = await isAdminUser(targetUserId);
 
         if (targetAdmin) return res.status(403).json({ message: 'Cannot block an administrator' });
-
-        const isMainMod = topic.mainModerator && topic.mainModerator.toString() === req.user.id;
+        //czy jestem mainMod na sciezce (od roota do tego tematu)
+        const pathTopicIds = [topic._id, ...(topic.ancestors || [])];
+        const pathTopics = await Topic.find({ _id: { $in: pathTopicIds } }).select('mainModerator').lean();
+        const isMainMod = pathTopics.some(t => t.mainModerator?.toString() === req.user.id);
+        //czy on jest modem
         const isTargetMod = (topic.moderators || []).some(id => id.toString() === targetUserId.toString());
+        //czy on jest mainModem
         const isTargetMain = topic.mainModerator && topic.mainModerator.toString() === targetUserId.toString();
+
 
         if (isTargetMain && !requesterAdmin) return res.status(403).json({ message: 'Cannot block the main moderator' });
         if (isTargetMod && !requesterAdmin && !isMainMod) return res.status(403).json({ message: 'Only main mod/admin can block moderators' });
 
-
+        //sprawdz czy juz zablokowany
         const existing = await TopicBlock.findOne({ topicId: req.params.id, userId: targetUserId, isActive: true });
         if (existing) {
             existing.reason = reason || existing.reason;
@@ -399,12 +428,13 @@ router.post('/:id/block', isMod, isApproved, checkTopicAccess, checkTopicBlock, 
             isActive: true,
         });
 
-
+        //usun z moderatorow
         if (isTargetMod) {
             await Topic.updateOne({ _id: req.params.id }, { $pull: { moderators: targetUserId } });
             await TopicModerator.deleteOne({ topicId: req.params.id, userId: targetUserId });
         }
 
+        //jesli byl mainmodem to podmieniamy na siebie
         if (isTargetMain) {
             await Topic.updateOne(
                 { _id: req.params.id },
@@ -426,7 +456,8 @@ router.post('/:id/block', isMod, isApproved, checkTopicAccess, checkTopicBlock, 
 
 
         await Topic.updateMany(
-            { ancestors: new mongoose.Types.ObjectId(req.params.id), moderators: targetUserId },
+
+            { ancestors: new mongoose.Types.ObjectId(req.params.id), moderators: targetUserId },//zamieniamy storng na obiekt mongo
             { $pull: { moderators: targetUserId } }
         );
 
@@ -477,15 +508,25 @@ router.post('/:id/unblock', isMod, isApproved, checkTopicAccess, async (req, res
 router.get('/:id/blocks', isMod, isApproved, checkTopicAccess, async (req, res) => {
     try {
         const topic = req.topic;
+        const page = Math.max(parseInt(req.query.page) || 1, 1);
+        const limit = Math.max(parseInt(req.query.limit) || 10, 1);
+        const skip = (page - 1) * limit;
 
-
-        const blocks = await TopicBlock.find({
+        const filter = {
             topicId: { $in: [topic._id, ...(topic.ancestors || [])] },
             isActive: true
-        })
-            .populate('userId', 'username email')
-            .populate('topicId', 'name')
-            .lean();
+        };
+
+        const [blocks, total] = await Promise.all([
+            TopicBlock.find(filter)
+                .populate('userId', 'username email')
+                .populate('topicId', 'name')
+                .skip(skip)
+                .limit(limit)
+                .lean(),
+            TopicBlock.countDocuments(filter)
+        ]);
+
 
         const formatted = blocks.map((block) => {
             const blockTopicId = block.topicId._id ? block.topicId._id.toString() : block.topicId.toString();
@@ -505,7 +546,7 @@ router.get('/:id/blocks', isMod, isApproved, checkTopicAccess, async (req, res) 
             };
         });
 
-        res.json({ blocks: formatted });
+        res.json({ blocks: formatted, total, page, limit });
     } catch (error) {
         console.error(error);
         res.status(500).json({ error: 'Server error' });
@@ -568,6 +609,7 @@ router.post('/:id/unhide', isAdmin, isApproved, async (req, res) => {
         topic.isHidden = false;
         topic.hiddenAt = null;
         topic.hiddenBy = null;
+
         await topic.save();
         res.json({ message: 'Topic unhidden' });
     } catch (error) {

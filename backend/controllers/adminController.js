@@ -154,7 +154,7 @@ router.get('/stats', isAdmin, isApproved, async (req, res) => {
             {
                 $project: {
                     name: 1,
-                    likesCount: { $size: { $ifNull: ['$likedBy', []] } },
+                    likesCount: { $size: { $ifNull: ['$likedBy', []] } }, //nowe pole
                 },
             },
             { $sort: { likesCount: -1 } },

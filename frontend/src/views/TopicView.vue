@@ -160,6 +160,8 @@ function togglePostLike(p) { toggleLike(p, 'posts') }
 </script>
 
 <template>
+  <div v-if="loading" class="status muted" style="text-align:center; padding: 40px;">Loading topic...</div>
+  <div v-else-if="error && !topic" class="status error" style="text-align:center; padding: 40px;">{{ error }}</div>
   <div v-if="topic">
     <TopicHeader
       :topic="topic"
