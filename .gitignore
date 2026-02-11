@@ -2,3 +2,5 @@ test.txt
 zadanie.md
 ssl
 General/
+.env
+node_modules

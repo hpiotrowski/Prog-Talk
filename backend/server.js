@@ -44,8 +44,31 @@ const io = new Server(server, {
 });
 app.set('io', io)//wstrzykniecei obiektu do aplikacji
 
+
+const sessionMiddleware = session({
+  secret: sessionSecret,
+  resave: false,
+  saveUninitialized: false,
+  cookie: {
+    httpOnly: true,
+    secure: true,
+    sameSite: 'none',
+  },
+  store: MongoStore.create({
+    mongoUrl: mongoURI,
+  }),
+});
+
+io.engine.use(sessionMiddleware); //sesja dodana do socket
+
 io.on("connection", (socket) => {
-  console.log('Socket connected:', socket.id);
+  const sess = socket.request.session;
+  if (!sess?.passport?.user) {
+    console.log('Socket rejected :', socket.id);
+    socket.disconnect(true);
+    return;
+  }
+  console.log('Socket connected:', socket.id, 'user:', sess.passport.user);
   socket.on('join-admin', () => {
     socket.join('admins');
     console.log('Socket joined admins:', socket.id);
@@ -86,19 +109,7 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
 
-app.use(session({
-  secret: sessionSecret,
-  resave: false,
-  saveUninitialized: false,
-  cookie: {
-    httpOnly: true, //niedostępne dla js 
-    secure: true,
-    sameSite: 'none',
-  },
-  store: MongoStore.create({ //przechowywanie sesji w mongo
-    mongoUrl: mongoURI,
-  }),
-}));
+app.use(sessionMiddleware);
 
 app.use(passport.initialize());
 app.use(passport.session()); //bez tego req.session.passport.user 
