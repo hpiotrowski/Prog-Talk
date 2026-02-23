@@ -19,7 +19,7 @@ A hierarchical, real-time discussion platform tailored for developers. Prog-Talk
 
 The project is fully containerized for a seamless setup experience regardless of the host machine configuration.
 
-**Requirements:** Docker Desktop
+**Requirements:** Docker Desktop, OpenSSL
 
 1. **Environment Setup:** Navigate to the `backend` directory and create an `.env` file:
    ```env
@@ -28,7 +28,12 @@ The project is fully containerized for a seamless setup experience regardless of
    SESSION_SECRET=your_secure_random_string!
    ```
 
-2. **Run with Docker:** Execute from the repository root:
+2. **Generate SSL Certificates:** The frontend development server requires SSL certificates. Run the following command from the project root:
+   ```bash
+   mkdir -p ./ssl && openssl req -nodes -new -x509 -keyout ./ssl/key.pem -out ./ssl/cert.pem -subj "/C=US/ST=State/L=City/O=Organization/OU=Department/CN=localhost"
+   ```
+
+3. **Run with Docker:** Execute from the project root:
    ```bash
    docker-compose up --build
    ```
@@ -42,4 +47,4 @@ The project is fully containerized for a seamless setup experience regardless of
 When running locally (or directly via `npm`), you can manage the database using included scripts:
 *   `npm run db:seed` - Populates the database with initial testing data (users, topics, posts).
 *   `npm run db:reset` - Clears the entire database (useful for fresh testing).
-*   `npm run db:admin` - Creates or promotes an initial admin account for system configuration.
+*   `npm run db:admin <email>` - Promotes an existing user (by email) to the `admin` role and forcefully sets their status to `approved`, bypassing the manual UI queue.
